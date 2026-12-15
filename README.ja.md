@@ -4,7 +4,7 @@
 
 [English](README.md) | 日本語
 
-**Version 1.0.0**
+**ソースバージョン 1.0.1**
 
 GLT（ぐるっと）は、開発者とAIエージェントが共通で使える、Go製の軽量な情報処理・探索ツール群です。CLIとMCPから同じ処理基盤を利用できます。
 
@@ -18,6 +18,26 @@ GLT（ぐるっと）は、開発者とAIエージェントが共通で使える
 - 暗黙の外部通信、テレメトリ、常駐サービス、永続DBなし
 
 GLTは既存の専門ツールの完全な代替を目指しません。高度な検索や構文・型解析などには、必要に応じて専用ツールを組み合わせる方針です。開発のきっかけは [fastsh](https://github.com/QwinkleTee/fastsh) です。
+
+## コマンド一覧
+
+以下はGLTのCLIで利用できるコマンドです。内蔵処理は単一バイナリで動作し、`exec` と `session` は別途インストールされた明示許可済みのプログラムを利用します。
+
+| 分類 | コマンド |
+|---|---|
+| ファイル探索・読み取り | `files`, `search`, `read`, `stat`, `wc`, `du` |
+| テキスト加工 | `head`, `tail`, `nl`, `sort`, `uniq`, `cut`, `tr`, `fold`, `compact`, `outline` |
+| データ・文書・コード解析 | `data`, `md`, `code`, `impact` |
+| ファイルハッシュ | `md5sum`, `sha1sum`, `sha256sum`, `sha384sum`, `sha512sum` |
+| パス・実行環境 | `basename`, `dirname`, `realpath`, `pwd`, `which`, `env`, `printenv`, `hostname`, `whoami` |
+| 基本ユーティリティ | `echo`, `printf`, `true`, `false`, `:`, `test`, `[`, `sleep`, `date` |
+| ファイル変更（`--write`） | `mkdir`, `touch`, `cp`, `mv`, `rm`, `tee` |
+| 外部プログラム（`--allow-exec`） | `exec`, `session` |
+| 統合実行・CLI | `batch`, `mcp`, `version`, `help` |
+
+CLIの別名：`cat`・`slice` → `read`、`rg`・`grep` → `search`、`fd`・`find`・`ls` → `files`。引数と動作はGLTの仕様に従い、既存コマンドとの完全互換ではありません。
+
+各コマンドの用途・引数例・必要な権限・MCPとの対応は[コマンドリファレンス](docs/commands.md)にまとめています。`glt --help` でもCLIのヘルプを確認できます。MCPでは基本12ツールを公開し、内蔵ユーティリティは `glt_tool`、一括処理は `glt_batch` から呼び出せます。書き込み・外部実行の許可に応じて最大3ツールが追加されます。
 
 ## インストール
 
@@ -113,7 +133,7 @@ JSON
 
 ## 性能
 
-以下は **0.8.0-dev** で個別実行と統合処理を比較した結果です。1.0.0での再計測は行っていません。
+以下は **0.8.0-dev** で個別実行と統合処理を比較した結果です。1.0.xでの再計測は行っていません。
 
 | 処理 | Linux amd64 | Windows amd64 |
 |---|---:|---:|
@@ -144,6 +164,7 @@ Windows上の合成Goテストログでは、集約結果の返信サイズが56
 
 ## ドキュメント
 
+- [コマンドリファレンス](docs/commands.md)
 - [CLIとMCPの利用ガイド](docs/usage.md)
 - [外部実行・バッチ・権限設定](docs/operations.md)
 - [構造化データ、文書、コード、差分、ログの解析](docs/analysis.md)

@@ -4,7 +4,7 @@
 
 English | [日本語](README.ja.md)
 
-**Version 1.0.0**
+**Source version 1.0.1**
 
 GLT is a lightweight, general-purpose information processing and exploration toolkit written in Go for developers and AI agents alike. Its CLI and MCP server share the same execution engine.
 
@@ -18,6 +18,26 @@ GLT combines file discovery, search, reading, aggregation, structured data extra
 - No implicit network communication, telemetry, background service, or persistent database.
 
 GLT is not intended to replace every specialized tool. Use dedicated tools when advanced search or deeper language analysis is needed. The project was inspired by [fastsh](https://github.com/QwinkleTee/fastsh).
+
+## Command overview
+
+GLT includes the following CLI commands. They are built into GLT; `exec` and `session` integrate separately installed, explicitly allowed programs.
+
+| Category | Commands |
+|---|---|
+| File discovery and reading | `files`, `search`, `read`, `stat`, `wc`, `du` |
+| Text processing | `head`, `tail`, `nl`, `sort`, `uniq`, `cut`, `tr`, `fold`, `compact`, `outline` |
+| Structured data and analysis | `data`, `md`, `code`, `impact` |
+| File hashes | `md5sum`, `sha1sum`, `sha256sum`, `sha384sum`, `sha512sum` |
+| Paths and environment | `basename`, `dirname`, `realpath`, `pwd`, `which`, `env`, `printenv`, `hostname`, `whoami` |
+| Basic utilities | `echo`, `printf`, `true`, `false`, `:`, `test`, `[`, `sleep`, `date` |
+| File changes (`--write`) | `mkdir`, `touch`, `cp`, `mv`, `rm`, `tee` |
+| External programs (`--allow-exec`) | `exec`, `session` |
+| Orchestration and CLI | `batch`, `mcp`, `version`, `help` |
+
+CLI aliases: `cat` and `slice` → `read`; `rg` and `grep` → `search`; `fd`, `find` and `ls` → `files`. These aliases use GLT's own arguments and semantics, not full compatibility with the original utilities.
+
+The [command reference](docs/commands.md) lists the purpose, example arguments, required permissions and MCP mapping for each command. Run `glt --help` for the built-in CLI help. MCP exposes 12 tools by default, including `glt_tool` for local utilities and `glt_batch` for batching; writes and external execution add up to three more tools when enabled.
 
 ## Install
 
@@ -107,7 +127,7 @@ The batch returns the first five paths listed by Git and the number of matching 
 
 ## Performance
 
-These measurements compare separate and shared operations on **0.8.0-dev**. We did not rerun the benchmarks for 1.0.0.
+These measurements compare separate and shared operations on **0.8.0-dev**. We did not rerun the benchmarks for 1.0.x.
 
 | Workload | Linux amd64 | Windows amd64 |
 |---|---:|---:|
@@ -140,6 +160,7 @@ To create portable ZIP archives locally, run `python3 scripts/package.py` from t
 
 The detailed guides are currently written in Japanese.
 
+- [Command reference](docs/commands.md)
 - [CLI and MCP usage](docs/usage.md)
 - [External commands, batching, and permissions](docs/operations.md)
 - [Structured data, documents, code, diffs, and log analysis](docs/analysis.md)

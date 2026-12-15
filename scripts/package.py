@@ -60,10 +60,11 @@ def package(target, arch):
                 add(z, name, content)
             add(z, "THIRD_PARTY.txt", licenses.encode("utf-8"))
             add(z, "README.md", (
-                "# GLT 1.0.0 — Go Lightweight Tools\n\n"
+                "# GLT 1.0.1 — Go Lightweight Tools\n\n"
                 f"このディレクトリで `./{exe} --help` を実行します。\n"
                 "既定では読み取り専用です。\n"
                 "外部実行を許可するとOSの権限でファイル変更や通信が可能になります。\n\n"
+                "- [コマンド一覧](docs/commands.md)\n"
                 "- [基本操作](docs/usage.md)\n"
                 "- [追加操作と権限設定](docs/operations.md)\n"
                 "- [解析と変換](docs/analysis.md)\n"
@@ -72,7 +73,7 @@ def package(target, arch):
                 "- [著作権表示](NOTICE)\n"
                 "- [第三者ライセンス](THIRD_PARTY.txt)\n"
             ).encode())
-            for path in ("docs/usage.md", "docs/operations.md", "docs/analysis.md", "docs/performance.md"):
+            for path in ("docs/commands.md", "docs/usage.md", "docs/operations.md", "docs/analysis.md", "docs/performance.md"):
                 add(z, path, Path(path).read_bytes())
         with ZipFile(Path(tmp, dest.name)) as z:
             if z.testzip() is not None or z.read(exe) != binary.read_bytes():
