@@ -1,0 +1,240 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/skysht3/glt/internal/core"
+)
+
+func sample(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "sample.txt"), []byte("first\r\n日本語\nlast"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
+func TestCLI(t *testing.T) {
+	root := sample(t)
+	for _, tc := range []struct {
+		args, stdin    string
+		code           int
+		stdout, stderr string
+	}{
+		{"read --from 2 --to 2 sample.txt", "", 0, "日本語\n", ""},
+		{"read sample.txt", "", 0, "first\r\n日本語\nlast", ""},
+		{"search -e first -e last --count", "", 0, "2\n", ""},
+		{"search -i --regex ^LAST$", "", 0, "sample.txt:3:last\n", ""},
+		{"search nothing", "", 1, "", ""},
+		{"files --glob *.txt", "", 0, "sample.txt\n", ""},
+		{"--json batch", `{"jobs":[{"op":"read","path":"sample.txt","from":3},{"op":"wc","path":"../x"}]}`, 2, "", ""},
+		{"batch", `{"jobs":[]}`, 2, "", "jobs"},
+		{"batch", `{"jobs":[{"op":"read","path":"sample.txt","extra":true}]}`, 2, "", "unknown field"},
+		{"batch", `{"jobs":[{"op":"files"}]} {}`, 2, "", "unexpected data"},
+		{"batch", strings.Repeat(" ", core.MaxInput+1), 2, "", "1 MiB"},
+		{"search --limit 1 -e first -e last", "", 0, "sample.txt:1:first\n", "next_offset=1"},
+		{"read ../secret", "", 2, "", "invalid"},
+		{"head --help", "", 0, help, ""},
+		{"head --offset=2 -n 1 sample.txt", "", 0, "rst\n", ""},
+		{"head --offset", "", 2, "", "non-negative"},
+		{"echo -- --help", "", 0, "--help\n", ""},
+		{"head -n 1 sample.txt", "", 0, "first\n", ""},
+		{"sort --stdin", "b\na", 0, "a\nb\n", ""},
+		{"cat sample.txt", "", 0, "first\r\n日本語\nlast", ""},
+		{"exec -- unknown", "", 2, "", "denied"},
+		{"touch other", "", 2, "", "denied"},
+		{"--write touch new", "", 0, "", ""},
+		{"false", "", 1, "", ""},
+		{"run name", "", 2, "", "unknown command"},
+	} {
+		t.Run(tc.args, func(t *testing.T) {
+			var out, diag bytes.Buffer
+			code := cli(t.Context(), append([]string{"--root", root}, strings.Fields(tc.args)...), strings.NewReader(tc.stdin), &out, &diag)
+			if code != tc.code {
+				t.Fatalf("exit %d, %s", code, diag.String())
+			}
+			if tc.args == "--json batch" {
+				var r []core.Result
+				if err := json.Unmarshal(out.Bytes(), &r); err != nil || len(r) != 2 || r[0].Text != "last" || r[1].Status != "invalid" {
+					t.Fatalf("%v: %s", err, out.Bytes())
+				}
+			} else if out.String() != tc.stdout {
+				t.Errorf("stdout %q", out.String())
+			}
+			if !strings.Contains(diag.String(), tc.stderr) || tc.stderr == "" && diag.Len() > 0 {
+				t.Errorf("stderr %q", diag.String())
+			}
+		})
+	}
+}
+
+func TestMCP(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	root := sample(t)
+	e, err := core.Open(root, 2, 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+	a := app{engine: e}
+	srv, client := mcp.NewInMemoryTransports()
+	ss, err := a.server().Connect(ctx, srv, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ss.Close()
+	c := mcp.NewClient(&mcp.Implementation{Name: "glt-test", Version: "1"}, nil)
+	cs, err := c.Connect(ctx, client, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cs.Close()
+	listed, err := cs.ListTools(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(listed.Tools) != 12 {
+		t.Fatalf("tools=%d", len(listed.Tools))
+	}
+	for _, tool := range listed.Tools {
+		if tool.Annotations == nil || !tool.Annotations.ReadOnlyHint {
+			t.Fatal(tool.Name)
+		}
+	}
+	for _, tc := range []struct {
+		name, args, contains string
+		failed               bool
+	}{
+		{"read", `{"path":"sample.txt","from":2,"to":2}`, "日本語", false},
+		{"files", `{}`, "sample.txt", false},
+		{"search", `{"patterns":["日本"],"glob":"*.txt"}`, `"line":2`, false},
+		{"search", `{"patterns":["missing"]}`, "no_match", false},
+		{"stat", `{"path":"sample.txt"}`, `"kind":"file"`, false},
+		{"wc", `{"path":"sample.txt"}`, `"words":3`, false},
+		{"sha256sum", `{"path":"sample.txt"}`, `"sha256":`, false},
+		{"batch", `{"jobs":[{"op":"files"},{"op":"read","path":"other"}]}`, "not_found", false},
+		{"batch", `{"jobs":[{"op":"read","path":"../outside"}]}`, "invalid", true},
+		{"read", `{"path":"sample.txt","root":".."}`, "root", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "glt_" + tc.name, Arguments: json.RawMessage(tc.args)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(res.Content) != 1 {
+				t.Fatal(res)
+			}
+			s := res.Content[0].(*mcp.TextContent).Text
+			if res.IsError != tc.failed || !strings.Contains(s, tc.contains) || !tc.failed && !json.Valid([]byte(s)) {
+				t.Errorf("error=%v, text=%q", res.IsError, s)
+			}
+		})
+	}
+}
+
+func TestMCPCapabilities(t *testing.T) {
+	e, err := core.Open(sample(t), 2, 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = e.Configure(core.Policy{Programs: []string{"helper=" + exe}, Write: true}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	a, b := mcp.NewInMemoryTransports()
+	server, err := (app{engine: e}).server().Connect(ctx, a, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+	client, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil).Connect(ctx, b, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	listed, err := client.ListTools(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(listed.Tools) != 15 {
+		t.Fatal(len(listed.Tools))
+	}
+	for _, tool := range listed.Tools {
+		if tool.Name == "glt_batch" || tool.Name == "glt_exec" || tool.Name == "glt_change" || tool.Name == "glt_session" {
+			if tool.Annotations == nil || tool.Annotations.ReadOnlyHint || tool.Annotations.OpenWorldHint == nil || *tool.Annotations.OpenWorldHint != (tool.Name != "glt_change") {
+				t.Fatal(tool.Name)
+			}
+		}
+	}
+	for _, tc := range []struct {
+		name, args, contains string
+		failed               bool
+	}{
+		{"tool", `{"op":"sha512sum"}`, "one file path", true},
+		{"tool", `{"op":"tail","args":["-n","1","sample.txt"]}`, "last", false},
+		{"tool", `{"op":"rm","args":["sample.txt"]}`, "invalid", true},
+		{"tool", `{"op":"exec","args":["helper"]}`, "invalid", true},
+		{"change", `{"op":"touch","args":["new"]}`, "ok", false},
+		{"exec", `{"args":["other"]}`, "denied", true},
+		{"exec", `{"args":["helper","-test.run=^$"]}`, "exit_code", false},
+		{"session", `{"action":"start","args":["helper","-test.run=^$"]}`, "handle", false},
+		{"session", `{"action":"kill","handle":1}`, "stopped", false},
+		{"batch", `{"jobs":[{"id":"src","op":"read","path":"sample.txt"},{"op":"sort","input_from":"src"}]}`, "last", false},
+	} {
+		res, err := client.CallTool(ctx, &mcp.CallToolParams{Name: "glt_" + tc.name, Arguments: json.RawMessage(tc.args)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := res.Content[0].(*mcp.TextContent).Text
+		if res.IsError != tc.failed || !strings.Contains(text, tc.contains) {
+			t.Errorf("%s: %s", tc.name, text)
+		}
+	}
+}
+
+func TestPartialSearchCLI(t *testing.T) {
+	root := sample(t)
+	if err := os.WriteFile(filepath.Join(root, "bad.txt"), []byte{0xff}, 0600); err != nil {
+		t.Fatal(err)
+	}
+	var out, diag bytes.Buffer
+	code := cli(t.Context(), []string{"--root", root, "search", "first"}, strings.NewReader(""), &out, &diag)
+	if code != 2 || out.String() != "sample.txt:1:first\n" || !strings.Contains(diag.String(), `invalid_utf8: "bad.txt"`) {
+		t.Fatal(code, out.String(), diag.String())
+	}
+}
+
+func TestAnalysisOffsetHelp(t *testing.T) {
+	for _, op := range []string{"data", "md", "code", "impact"} {
+		var opts options
+		_, jobs, err := parse([]string{op, "--offset", "7", "file"}, &opts, strings.NewReader(""))
+		if err != nil || len(jobs) != 1 || jobs[0].Offset != 7 || !strings.Contains(help, "\n  "+op+" [--offset N]") {
+			t.Fatal(op, jobs, err)
+		}
+	}
+}
+
+func TestCompleteContextCLI(t *testing.T) {
+	root := sample(t)
+	var out, diag bytes.Buffer
+	code := cli(t.Context(), []string{"--root", root, "search", "--limit", "1", "--after", "1", "-e", "first", "-e", "last"}, strings.NewReader(""), &out, &diag)
+	if code != 0 || diag.String() != "truncated: next_offset=1\n" || !strings.Contains(out.String(), "2-日本語") {
+		t.Fatal(code, out.String(), diag.String())
+	}
+}
