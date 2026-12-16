@@ -158,7 +158,9 @@ To create portable ZIP archives locally, run `python3 scripts/package.py` from t
 
 ## Documentation
 
-The detailed guides are currently written in Japanese.
+- [Visual use-case guide (English)](https://skysht3.github.io/glt/visual-guide/index.en.html) · [Guide files](docs/visual-guide/)
+
+The other detailed guides are currently written in Japanese.
 
 - [Command reference](docs/commands.md)
 - [CLI and MCP usage](docs/usage.md)

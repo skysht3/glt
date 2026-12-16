@@ -164,6 +164,7 @@ Windows上の合成Goテストログでは、集約結果の返信サイズが56
 
 ## ドキュメント
 
+- [図で見るGLT活用ガイド](https://skysht3.github.io/glt/visual-guide/) · [ガイドのファイル](docs/visual-guide/)
 - [コマンドリファレンス](docs/commands.md)
 - [CLIとMCPの利用ガイド](docs/usage.md)
 - [外部実行・バッチ・権限設定](docs/operations.md)
