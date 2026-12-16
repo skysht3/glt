@@ -51,7 +51,7 @@ See the [security policy](SECURITY.md) for private reporting.
 
 ## Build and try
 
-Go 1.26 or later is required. The first build downloads the Go module dependencies.
+Go 1.27.5 or later is required. The first build downloads the Go module dependencies.
 Run the following from the repository root:
 
 ```sh
