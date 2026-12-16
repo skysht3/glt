@@ -1,5 +1,7 @@
 name: Verify and release
 on:
+  schedule:
+    - cron: '27 4 * * 2'
   push:
     branches: [main]
     tags: ['v*']
@@ -18,7 +20,8 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: '1.27.5'
+          go-version: '1.27.x'
+          check-latest: true
       - name: Test and inspect
         run: |
           go mod download
@@ -31,6 +34,8 @@ jobs:
               GOOS=$os GOARCH=$arch CGO_ENABLED=0 go vet ./...
             done
           done
+      - name: Check Go vulnerabilities
+        run: bash scripts/check_vulnerabilities.sh
       - name: Build four archives and check version
         run: |
           python3 scripts/package.py
@@ -63,7 +68,8 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: '1.27.5'
+          go-version: '1.27.x'
+          check-latest: true
       - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: go

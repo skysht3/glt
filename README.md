@@ -4,7 +4,7 @@
 
 English | [日本語](README.ja.md)
 
-**Source version 1.0.1**
+**Source version 1.0.2**
 
 GLT is a lightweight, general-purpose information processing and exploration toolkit written in Go for developers and AI agents alike. Its CLI and MCP server share the same execution engine.
 
