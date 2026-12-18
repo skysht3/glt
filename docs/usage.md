@@ -4,6 +4,20 @@
 以下ではPATHが通っている場合の名前を `glt` と表記する。
 全コマンドの概要とMCPの対応は[コマンドリファレンス](commands.md)を参照。
 
+## 必要な説明を選ぶ
+
+初めは `glt help`、目的が決まったら `glt help search` のように指定する。T1〜T3は説明の深さを示す。どの段階からでも参照でき、権限やツールの有効化には影響しない。
+
+| 目的 | トピック | 例 |
+|---|---|---|
+| T1 日常操作 | `start`（省略可） | ファイルを探し、読んで変換する |
+| T2 複数条件の検索・解析・連携 | `search`、`analyze`、`batch` | 判断の根拠がある節を読み直す、呼び出し元を探す、複数ログをまとめる |
+| T3 詳細仕様・実行条件 | `limits`、`safety` | 途中から再開する、キャッシュや外部実行の条件を確認する |
+
+`glt --json help` の `topics` から選び、たとえば `glt --json help batch` でその説明だけを取得する。全体の構文は `glt --help` または `glt help all`。書き込みには `--write` が必要で、外部実行を許可したプログラムはルート外にもOS権限でアクセスできる。
+
+MCPでは `resources/read` に `{"uri":"glt://help/start"}` を渡し、必要に応じ `glt://help/search` や `glt://help/limits` を読む。リソースの本文はCLIと同じJSON。利用可能なツールと引数は従来どおり `tools/list` で確認する。ツール定義を一括で読み込むクライアントでは、その初期転送量は減らない。リソース未対応の場合も各ツールとCLIはそのまま使える。
+
 ## CLI
 
 ```sh
@@ -44,7 +58,7 @@ glt sha256sum go.mod
 |---|---|---|
 | `read` / `glt_read` | `path`、任意で `from` `to` `offset` | UTF-8テキストを取得。行は1始まり、終端を含む。省略または0なら先頭か末尾まで。LFとCRLFを保持 |
 | `files` / `glt_files` | 任意で `path` `glob` `hidden` `offset` `limit` | 通常ファイルを再帰列挙。ディレクトリごとに名前順で探索 |
-| `search` / `glt_search` | filesと同じ引数に加え、必須の `patterns`、任意で `regex` `ignore_case` `count` `before` `after_lines` | いずれかの条件に一致した行を1行1件として返す。通常表示はパス、行番号、本文 |
+| `search` / `glt_search` | filesと同じ引数に加え、必須の `patterns`、任意で `regex` `ignore_case` `count` `before` `after_lines` `chars` `field` `format` `all` `sections` | 一致行、前後行、または一致箇所の文字抜粋を返す |
 | `wc` / `glt_wc` | `path` | LF数、ASCII空白で分けた語数、バイト数。末尾に改行のない最終行はLF数に入らない |
 | `stat` / `glt_stat` | `path` | ファイルまたはディレクトリの種別、OSが返すサイズ、更新時刻（UTC） |
 | `sha256sum` / `glt_sha256sum` | `path` | ファイル内容のSHA-256。バイナリも対象 |
@@ -91,8 +105,48 @@ JSONでは同一ページ・同一ファイルの重なる区間と隣接区間�
 `truncated` と `next_offset` は次の一致があることを示す。
 `context_omitted` は今回返した一致の前後行が履歴・返信予算のために省略された場合や、後続行の範囲内で次の一致が別ページに送られた場合に付く。
 ファイル先頭・末尾を越える行は対象外であり、文脈を取り終えた後に次のページが生じても省略扱いにはしない。
-先頭の一致に文脈を付けられない場合は従来の `line` と `text` に戻り、必要に応じて `clipped` が付く。
+先頭の一致に文脈を付けられない場合は `line` と `text` に戻る。行全体が入らない場合は最初の一致を中心に抜粋し、`clipped` と `span` を返す。
 足りない範囲は `read` で取得する。
+
+### 一致箇所を文字単位で取得する
+
+```sh
+glt --json search --chars 12 --limit 10 '判断' notes.md
+glt --json search --field /message/text --chars 12 '判断' records.jsonl
+```
+
+MCPでは `chars`、`field`、`format` を `glt_search` に渡す。`chars` は一致の左右それぞれに付けるUnicodeコードポイント数で、0〜4096。0は一致部分のみ。結合文字列や絵文字の表示幅は数えない。`chars` 指定時はGo正規表現と同じ規則で重ならない一致ごとに返し、同じ行の複数の一致もページングできる。文脈が重なると同じ文字が返る場合がある。固定文字列が既定で、複数パターンが同じ位置から始まる場合は指定順を優先する。
+
+`span.match_bytes` は一致、`span.text_bytes` は返信の `text` の範囲。どちらもUTF-8の0始まり・終端を含まない2要素配列。通常のテキスト検索ではファイル先頭からの絶対位置で、直前のLF・CRLFも数える。たとえば `text_bytes[0]` を `glt read --offset N FILE` に渡すと、抜粋の冒頭から読み直せる。行番号は1始まり。通常検索の短い行は従来の形式で返し、出力予算で抜粋に切り替わった場合にも `span` が付く。
+
+`clipped` はテキストが行・値全体の一部であること、`span.match_clipped` は一致自体が予算を超え、表示が途中までであることを示す。位置情報と一致の先頭の1コードポイントも入らない場合は `limit` を返す。明示的な抜粋検索は1行または1値につき4,096一致まで。それを超えると `incomplete` と `match_limit` で知らせる。`limit` と `next_offset` は抜粋検索では一致数で数える。行文脈を同時に調べたい場合は下のバッチ例を使う。
+
+### 構造化ファイルのフィールド検索
+
+平文ではJSON・YAML・TOMLは `path:/field:text`、JSONLは `path:line:/field:text`。抜粋時は標準エラーに `clipped` が出る。
+
+`--field` は `data` と同じJSON Pointer。空ポインターでルート値を指定できる。対象は明示した1ファイルの文字列値で、欠落、null、その他の型は読み飛ばす。JSONLでは各レコードに対して同じポインターを適用する。JSON・YAML・TOMLでは文書ルートに適用し、配列要素も明示的な添字で選べる。拡張子と形式が異なる場合は `--format json|jsonl|yaml|toml` を指定する。
+
+エスケープをデコードした後で照合する。`span.field` がある場合、両バイト範囲はデコード済みの値の先頭が基準。原文を直接seekするための位置としては使えない。JSONLの `line` は1始まりの物理レコード行。文書全体を解析する形式では行番号を返さない。値全体の取得には `data --pick` を使える。JSONLでは `/<レコード行番号−1>/...` を指定する（`data` の入力上限内）。
+
+`chars` 省略時は前後48コードポイント。 `--count` は一致したレコードまたは文書の件数になり、`chars` は併用できない。`before`・`after_lines` は原文行の検索で使う。JSONLは1行ずつ検証し、1レコードの入力上限は1 MiB。JSONは4 MiB、YAML・TOMLは1 MiBまで。壊れたレコードや重複キーを含むファイルについては検出済みの一致も破棄し、失敗と理由を返す。
+
+### 同じ行・フィールド・Markdown節に全パターンがあるか調べる
+
+```sh
+glt --json search --field /text --chars 0 日本 records.jsonl
+glt --json search --all --field /text --chars 8 採用 判断 records.jsonl
+glt --json search --all --sections --chars 8 採用 判断 decisions.md
+glt --json search --all -e 採用 -e 判断
+```
+
+1つ目の例では、`"text":"日本"` と `"text":"\u65e5\u672c"` の両方が一致し、JSONLの物理行番号を返す。`metadata` などの別フィールドは対象外。
+
+`--all`（MCP・batchの `all: true`）は、全パターンが同じ行・デコード済みフィールド値・Markdown節にある場合に、その単位を1件として返す。出現順は問わない。CLIの位置引数で複数パターンを指定する場合は、最後に検索起点を置く。既定の起点を使う場合や、引数の意味を明示したい場合は `-e` を繰り返す。ページ順は入力順。各単位で全パターンの一致を含む最短のUTF-8バイト範囲を選び、同じ長さなら原文で先の範囲を優先する。1パターンあたり最初の4,096個の非重複一致から選ぶ。それを超える場合は `span.proximity_limited` が立ち、一致判定は成立しているが抜粋が最短とは限らない。
+
+`--sections`（`sections: true`）は明示した1つのMarkdownファイルを見出しで区切り、見出し行から次の見出しの直前までの原文を検索する。見出し階層にかかわらず節を区切り、最初の見出しより前は対象外。コードフェンス内の見出し風の行は境界にならない。節に含まれるコードやリンクも原文の一部として検索する。`line` は節の見出し行、`span.section` は `md --section` で使える識別子。ピンポイントの再読は `span.text_bytes` から行える。
+
+`--all` または `--sections` では `--chars` を省略すると前後48コードポイントを使う。`--count`、`--limit`、`next_offset` は選択した単位（行・値・節）の件数で数える。行単位AND検索から前後行も取得する場合は、バッチで `hits_from` を使う。
 
 ### 不完全な検索結果の読み方
 
@@ -172,6 +226,23 @@ JSON-RPCは標準入出力で送受信する。
 単発はオブジェクト、バッチは入力と同じ順序の配列になる。
 上の例では `wc` と `sha256sum` が同じ読み込みを共有する。
 `read` は必要な行までを独立して読む。
+
+### バッチで検索結果の前後行を読む
+
+```json
+{
+  "jobs": [
+    {"op":"search","id":"found","patterns":["判断"],"glob":"*.md","chars":12,"limit":10,"omit_items":true},
+    {"op":"read","hits_from":"found","before":1,"after_lines":2}
+  ]
+}
+```
+
+`hits_from` は同じバッチのテキスト検索IDを指定する。検索が返したページの位置を使い、各ファイルの重なる範囲と隣接範囲をまとめて読み直す。行番号やパスをモデルから再入力する必要がない。ファイルやパターンが先に分かっていて前後行だけ欲しい場合は、`search --before/--after` で一度に取得できる。`hits_from` の入力には行単位のテキスト検索を指定する。フィールドは `data --pick`、Markdown節は `md --section` で取得できる。
+
+予算不足で読み直しが1件も入らない場合は `limit` となり、元の検索項目が残る。読み直しの `items` は連続する行を `path`、開始 `line`、`lines` として返す。長い行の抜粋がある場合は `context_omitted`、予算で残りの範囲が入らなかった場合は `truncated` を確認する。読み直し側は独自の続き位置を発行しない。元検索のページを小さくするか、返信予算を増やす。未検査や次ページの結果は元の検索結果で確認する。検索と再読の間に編集された場合、行や範囲が変わり得るため、内容の一致には安定した入力を使う。
+
+`omit_items` は検索・再読ともに完了し、必要な文脈を返せた場合に検索の `items` を省略し、代わりに `items_omitted` に件数を返す。既存の `omit_text` と同様に最終応答を小さくする指定で、内部の検索予算は維持する。
 
 ## 終了状態と権限
 

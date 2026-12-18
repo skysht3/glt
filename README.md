@@ -4,7 +4,7 @@
 
 English | [日本語](README.ja.md)
 
-**Source version 1.0.3**
+**Source version 1.1.0**
 
 GLT is a lightweight, general-purpose information processing and exploration toolkit written in Go for developers and AI agents alike. Its CLI and MCP server share the same execution engine.
 
@@ -18,6 +18,12 @@ GLT combines file discovery, search, reading, aggregation, structured data extra
 - No implicit network communication, telemetry, background service, or persistent database.
 
 GLT is not intended to replace every specialized tool. Use dedicated tools when advanced search or deeper language analysis is needed. The project was inspired by [fastsh](https://github.com/QwinkleTee/fastsh).
+
+## Start with a task
+
+Run `glt help` for everyday commands, `glt help search` to combine terms in a field or Markdown section, and `glt help limits` for byte ranges and paging. Use `glt --json help` for the topic list or read the MCP resource `glt://help/start`. These levels only organize guidance. Use `glt --help` for the existing command list.
+
+Version 1.1.0 keeps late matches visible, adds character windows and lets a batch read overlapping hits together. [Try the examples](https://skysht3.github.io/glt/visual-guide/index.en.html#late-hit).
 
 ## Command overview
 
@@ -127,7 +133,9 @@ The batch returns the first five paths listed by Git and the number of matching 
 
 ## Performance
 
-These measurements compare separate and shared operations on **0.8.0-dev**. We did not rerun the benchmarks for 1.0.x.
+In a Windows amd64 test with a long Japanese line, the 1.1.0 search implementation returned the missing match in 556 B compared with 65,412 B for 1.0.3. Short-line searches allocated 5.8% more bytes per operation. See the [measurement conditions](docs/performance.md).
+
+These measurements compare separate and shared operations on **0.8.0-dev**. These older tests used different inputs.
 
 | Workload | Linux amd64 | Windows amd64 |
 |---|---:|---:|

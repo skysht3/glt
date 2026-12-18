@@ -20,6 +20,11 @@ func sample(t *testing.T) string {
 	if err := os.WriteFile(filepath.Join(root, "sample.txt"), []byte("first\r\n日本語\nlast"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	for _, ext := range []string{"json", "jsonl"} {
+		if err := os.WriteFile(filepath.Join(root, "data."+ext), []byte("{\"x\":\"前判断後\"}"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	return root
 }
 
@@ -43,6 +48,9 @@ func TestCLI(t *testing.T) {
 		{"batch", strings.Repeat(" ", core.MaxInput+1), 2, "", "1 MiB"},
 		{"search --limit 1 -e first -e last", "", 0, "sample.txt:1:first\n", "next_offset=1"},
 		{"read ../secret", "", 2, "", "invalid"},
+		{"help unknown", "", 2, "", "unknown topic"},
+		{"search --field /x --chars 0 判断 data.json", "", 0, "data.json:/x:判断\n", "clipped: data.json:/x"},
+		{"search --field /x --chars 0 判断 data.jsonl", "", 0, "data.jsonl:1:/x:判断\n", "clipped: data.jsonl:1:/x"},
 		{"head --help", "", 0, help, ""},
 		{"head --offset=2 -n 1 sample.txt", "", 0, "rst\n", ""},
 		{"head --offset", "", 2, "", "non-negative"},
@@ -102,6 +110,24 @@ func TestMCP(t *testing.T) {
 	listed, err := cs.ListTools(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
+	}
+	resources, err := cs.ListResources(ctx, nil)
+	if err != nil || len(resources.Resources) != len(guides) {
+		t.Fatalf("resources=%v err=%v", resources, err)
+	}
+	for _, topic := range []string{"start", "search", "limits", "all"} {
+		var out, diag bytes.Buffer
+		if cli(ctx, []string{"--json", "help", topic}, nil, &out, &diag) != 0 {
+			t.Fatal(diag.String())
+		}
+		page, err := cs.ReadResource(ctx, &mcp.ReadResourceParams{URI: "glt://help/" + topic})
+		if err != nil || len(page.Contents) != 1 || page.Contents[0].Text != strings.TrimSpace(out.String()) {
+			t.Fatalf("%s: %v %v", topic, page, err)
+		}
+		var got helpResult
+		if json.Unmarshal(out.Bytes(), &got) != nil || got.Topic != topic || got.Text == "" || topic == "start" && len(got.Topics) == 0 {
+			t.Fatal(out.String())
+		}
 	}
 	if len(listed.Tools) != 12 {
 		t.Fatalf("tools=%d", len(listed.Tools))

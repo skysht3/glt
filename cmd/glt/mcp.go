@@ -32,10 +32,15 @@ func (f Filters) job(op string) core.Job {
 }
 
 type searchInput struct {
-	Before int `json:"before,omitempty"`
-	After  int `json:"after_lines,omitempty"`
+	All      bool    `json:"all,omitempty" jsonschema:"Require all patterns within one line, field or Markdown section"`
+	Sections bool    `json:"sections,omitempty" jsonschema:"Search sections in a single Markdown file"`
+	Chars    *int    `json:"chars,omitempty" jsonschema:"Code points on each side of each nonoverlapping match; 0 shows only matches"`
+	Field    *string `json:"field,omitempty" jsonschema:"JSON pointer to a decoded string in a structured file or each JSONL record"`
+	Format   string  `json:"format,omitempty" jsonschema:"Optional structured format override: json, jsonl, yaml or toml"`
+	Before   int     `json:"before,omitempty"`
+	After    int     `json:"after_lines,omitempty"`
 	Filters
-	Patterns   []string `json:"patterns" jsonschema:"1 to 32 terms, combined with OR"`
+	Patterns   []string `json:"patterns" jsonschema:"1 to 32 terms, combined with OR unless all is enabled"`
 	Regex      bool     `json:"regex,omitempty" jsonschema:"Use Go regular expressions"`
 	IgnoreCase bool     `json:"ignore_case,omitempty"`
 	Count      bool     `json:"count,omitempty" jsonschema:"Only count matching lines (no pagination)"`
@@ -74,14 +79,26 @@ func register[T any](s *mcp.Server, a app, name, description string, makeJobs fu
 }
 
 func (a app) server() *mcp.Server {
-	s := mcp.NewServer(&mcp.Implementation{Name: "glt", Version: version}, &mcp.ServerOptions{Capabilities: &mcp.ServerCapabilities{}})
+	s := mcp.NewServer(&mcp.Implementation{Name: "glt", Version: version}, &mcp.ServerOptions{Capabilities: &mcp.ServerCapabilities{Resources: &mcp.ResourceCapabilities{}}, Instructions: "Start with glt_files, glt_search, glt_read or glt_data. Read glt://help/start for topics. Use root-relative paths. External programs have host permissions."})
+	for _, page := range guides {
+		uri := "glt://help/" + page.Topic
+		s.AddResource(&mcp.Resource{URI: uri, Name: page.Topic, Description: page.Title, MIMEType: "application/json"}, func(context.Context, *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+			b, err := json.Marshal(page.result())
+			if err != nil {
+				return nil, err
+			}
+			return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: uri, MIMEType: "application/json", Text: string(b)}}}, nil
+		})
+	}
 	register(s, a, "read", "Read a UTF-8 file or line range. Resume truncated pages with offset and unchanged range.", func(in readInput) []core.Job {
 		return []core.Job{{Op: "read", Path: in.Path, From: in.From, To: in.To, Offset: in.Offset}}
 	})
 	register(s, a, "files", "List regular files recursively in path order, excluding dot entries by default.", func(f Filters) []core.Job { return []core.Job{f.job("files")} })
-	register(s, a, "search", "Find matching lines in UTF-8 files. Check incomplete and issues for skipped files. Use glt_read for clipped lines.", func(in searchInput) []core.Job {
+	register(s, a, "search", "Search UTF-8 files. Use chars for excerpts, field for decoded strings, sections for Markdown headings, and all to require every pattern in the same unit. span ranges are UTF-8 bytes in the file or decoded field. Check incomplete and issues. See glt://help/search.", func(in searchInput) []core.Job {
 		j := in.job("search")
 		j.Before, j.AfterLines = in.Before, in.After
+		j.Chars, j.Field, j.Format = in.Chars, in.Field, in.Format
+		j.All, j.Sections = in.All, in.Sections
 		j.Patterns, j.Regex, j.IgnoreCase, j.Count = in.Patterns, in.Regex, in.IgnoreCase, in.Count
 		return []core.Job{j}
 	})
@@ -131,7 +148,7 @@ func (a app) server() *mcp.Server {
 			return &mcp.CallToolResult{IsError: r.Failed(), Content: []mcp.Content{&mcp.TextContent{Text: string(b)}}}, nil, nil
 		})
 	}
-	register(s, a, "batch", "Ordered results. Jobs may depend on ids via after, after_any or input_from. Check every status. Enabled exec runs with host permissions.", func(in batchInput) []core.Job { return in.Jobs })
+	register(s, a, "batch", "Ordered results. Jobs may depend on ids via after, after_any or input_from. A read with hits_from uses locations from a text search in this batch. Use omit_items on the source to suppress successfully reread hits. Check every status. Enabled exec runs with host permissions.", func(in batchInput) []core.Job { return in.Jobs })
 	return s
 }
 

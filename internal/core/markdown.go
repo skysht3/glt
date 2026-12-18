@@ -16,6 +16,7 @@ import (
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/text"
+	"github.com/yuin/goldmark/util"
 )
 
 type heading struct {
@@ -42,6 +43,22 @@ type document struct {
 	blocks   []snippet
 }
 
+// Goldmark leaves some empty ATX headings without source segments. Record
+// their positions so they can still divide the original source into sections.
+type positionedATX struct {
+	parser.BlockParser
+	empty map[ast.Node]int
+}
+
+func (p positionedATX) Open(parent ast.Node, reader text.Reader, state parser.Context) (ast.Node, parser.State) {
+	line, _ := reader.Position()
+	node, next := p.BlockParser.Open(parent, reader, state)
+	if node != nil && node.Lines().Len() == 0 {
+		p.empty[node] = line + 1
+	}
+	return node, next
+}
+
 func parseMD(ctx context.Context, b []byte) (*document, error) {
 	if len(b) > MaxInput || bytes.IndexByte(b, 0) >= 0 {
 		return nil, problem("expected Markdown text up to 1 MiB")
@@ -53,8 +70,12 @@ func parseMD(ctx context.Context, b []byte) (*document, error) {
 		}
 	}
 	// Use goldmark's default grammar without initializing an HTML renderer.
+	blocks := parser.DefaultBlockParsers()
+	atx := positionedATX{parser.NewATXHeadingParser(), make(map[ast.Node]int)}
+	// Run the wrapped ATX parser just ahead of the default ATX parser.
+	blocks = append(blocks, util.Prioritized(atx, 599))
 	p := parser.NewParser(
-		parser.WithBlockParsers(parser.DefaultBlockParsers()...),
+		parser.WithBlockParsers(blocks...),
 		parser.WithInlineParsers(parser.DefaultInlineParsers()...),
 		parser.WithParagraphTransformers(parser.DefaultParagraphTransformers()...),
 	)
@@ -82,6 +103,9 @@ func parseMD(ctx context.Context, b []byte) (*document, error) {
 		case *ast.Heading:
 			pos := line()
 			if pos == 0 {
+				pos = atx.empty[n]
+			}
+			if pos <= 0 || pos > len(d.starts) {
 				break
 			}
 			title := string(a.Text(b))

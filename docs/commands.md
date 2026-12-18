@@ -8,12 +8,16 @@ GLTのCLIで利用できるコマンドと、MCPからの呼び出し先を一�
 - [内蔵ツール・権限・外部実行・セッション・バッチ](operations.md)
 - [構造化データ・文書・コード・差分・ログ](analysis.md)
 
+## 操作の探し方
+
+`glt help`（T1）から、`glt help search`・`analyze`・`batch`（T2）、`glt help limits`・`safety`（T3）へ進める。`glt --json help` とMCPの `glt://help/start` は同じ目次を返す。[説明の選び方](usage.md)も参照。
+
 ## ファイル探索・読み取り
 
 | コマンド | 処理 | CLI例 | MCP |
 |---|---|---|---|
 | `files` | 通常ファイルを再帰的に列挙 | `glt files --glob '*.go' internal` | `glt_files` |
-| `search` | 固定文字列・正規表現・複数語OR検索、件数、前後文脈 | `glt search --before 2 --after 3 'func ' internal` | `glt_search` |
+| `search` | 固定文字列・正規表現・複数語OR・AND検索、件数、前後文脈、文字抜粋、フィールド・Markdown節指定 | `glt search --before 2 --after 3 'func ' internal` | `glt_search` |
 | `read` | UTF-8本文または指定行範囲を取得 | `glt read --from 10 --to 20 README.md` | `glt_read` |
 | `stat` | 種別、サイズ、更新時刻 | `glt stat README.md` | `glt_stat` |
 | `wc` | LF数、ASCII空白で区切る語数、バイト数 | `glt wc README.md` | `glt_wc` |
@@ -117,7 +121,7 @@ CLIとMCP起動時の `--write` が必要。MCPでは `glt_change` の `op` を�
 |---|---|---|
 | `exec` | 許可済み外部プログラムを一度実行。標準入出力、終了コード、ログ集約（`--compact`、`--events go-test`） | `glt_exec` |
 | `session` | 許可済み外部プログラムのセッションをJSON Linesで制御（start、read、write、list、kill） | `glt_session` |
-| `batch` | JSONで1～32操作をまとめ、依存関係・中間結果を扱う | `glt_batch` |
+| `batch` | JSONで1～32操作をまとめ、依存関係・中間結果を扱い、検索結果からの再読をまとめる | `glt_batch` |
 | `mcp` | stdio MCPサーバーを起動 | CLIのみ |
 | `version` | バージョン表示 | CLIのみ（MCPは初期化応答で通知） |
 | `help` | CLIヘルプ表示（`--help`、`-h` も利用可能） | CLIのみ |

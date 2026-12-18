@@ -16,11 +16,12 @@ import (
 
 // A page (or count) is committed only after the file has been validated.
 type checkpoint struct {
-	items, space, seen int
-	active, omitted    bool
+	items, space, seen          int
+	active, omitted, matchLimit bool
 }
 
 type task struct {
+	occurrences *regexp.Regexp
 	opt         *analysisOptions
 	before      checkpoint
 	job         Job
@@ -32,6 +33,9 @@ type task struct {
 }
 
 func (t *task) compile() string {
+	if !t.job.All && !t.job.Sections && (t.job.Chars != nil || t.job.Field != nil && !t.job.Count) {
+		return t.compileOccurrences()
+	}
 	for _, p := range t.job.Patterns {
 		if !t.job.Regex && !t.job.IgnoreCase {
 			t.terms = append(t.terms, []byte(p))
@@ -53,26 +57,45 @@ func (t *task) compile() string {
 }
 
 func (t *task) matches(line []byte) bool {
+	all := t.job.All
 	for _, term := range t.terms {
-		if bytes.Contains(line, term) {
-			return true
+		if bytes.Contains(line, term) != all {
+			return !all
 		}
 	}
 	for _, re := range t.regexps {
-		if re.Match(line) {
-			return true
+		if re.Match(line) != all {
+			return !all
 		}
 	}
-	return false
+	return all
+}
+
+// first reports the leftmost match. Keep the boolean-only path for counts
+// and ordinary lines that fit, including case-insensitive searches.
+func (t *task) first(line []byte) [2]int {
+	start, end := len(line)+1, 0
+	for _, term := range t.terms {
+		i := bytes.Index(line, term)
+		if i >= 0 && i < start {
+			start, end = i, i+len(term)
+		}
+	}
+	for _, re := range t.regexps {
+		if loc := re.FindIndex(line); loc != nil && loc[0] < start {
+			start, end = loc[0], loc[1]
+		}
+	}
+	return [2]int{start, end}
 }
 
 func (t *task) stop() {
 	t.done = true
 	t.r.Truncated = true
-	t.r.NextOffset = t.job.Offset + len(t.r.Items)
+	t.r.NextOffset = t.seen - 1
 }
 
-func (t *task) add(name string, num int, line []byte) {
+func (t *task) add(name string, num, base int, line []byte) {
 	t.seen++
 	if t.job.Count || t.seen <= t.job.Offset {
 		return
@@ -93,23 +116,10 @@ func (t *task) add(name string, num int, line []byte) {
 			return
 		}
 		// Preserve a long match's location even when only a preview fits.
-		item.Text = ""
-		item.Clipped = true
-		meta, _ := json.Marshal(item)
-		room := t.space - len(meta) - 16
-		if room < 8 || num == 0 {
-			t.done = true
-			t.r.Status = "limit"
-			t.r.Error = "file path exceeds output budget; increase max-bytes"
-			return
+		if num == 0 || !t.excerpt(item, line, base, t.first(line), 48) {
+			t.excerptLimit()
 		}
-		// Avoid retaining a very long line just to return its first few runes.
-		n := min(len(line), room)
-		for n > 0 && n < len(line) && !utf8.RuneStart(line[n]) {
-			n--
-		}
-		item.Text = prefix(string(line[:n]), room)
-		encoded, _ = json.Marshal(item)
+		return
 	}
 	t.space -= len(encoded) + 1
 	t.r.Items = append(t.r.Items, item)
@@ -193,6 +203,8 @@ func (t *task) rollback() {
 	t.r.Items = t.r.Items[:c.items]
 	t.space, t.seen = c.space, c.seen
 	t.r.ContextOmitted = c.omitted
+	t.r.MatchLimit = c.matchLimit
+	t.r.Incomplete = t.r.Skipped > 0 || c.matchLimit
 	t.done = false
 	t.r.Status, t.r.Error = "ok", ""
 	t.r.Truncated, t.r.NextOffset = false, 0
@@ -272,12 +284,12 @@ func (e *Engine) walk(ctx context.Context, g []*task) error {
 		}
 		for _, t := range lists {
 			if !t.done {
-				t.add(name, 0, nil)
+				t.add(name, 0, 0, nil)
 			}
 		}
 		if active(queries) {
 			for _, q := range queries {
-				q.before = checkpoint{len(q.r.Items), q.space, q.seen, !q.done, q.r.ContextOmitted}
+				q.before = checkpoint{len(q.r.Items), q.space, q.seen, !q.done, q.r.ContextOmitted, q.r.MatchLimit}
 			}
 			if scanErr := e.scan(ctx, name, reader, queries); scanErr != nil {
 				why := reason(scanErr)
@@ -364,9 +376,36 @@ func (e *Engine) scan(ctx context.Context, name string, r *bufio.Reader, queries
 	if !utf8.Valid(head) {
 		return errEncoding
 	}
+	return scanLines(ctx, r, func(num, base int, line []byte) error {
+		for _, q := range queries {
+			if q.done {
+				continue
+			}
+			switch {
+			case q.job.All:
+				q.locateUnit(Item{Path: name, Line: num}, base, line, "")
+			case q.job.Chars != nil:
+				q.locate(name, num, base, line)
+			case q.job.Before+q.job.AfterLines > 0:
+				q.contextLine(name, num, base, line, &ring)
+			default:
+				if q.matches(line) {
+					q.add(name, num, base, line)
+				}
+			}
+		}
+		if ring.size > 0 {
+			ring.push(num, line)
+		}
+		return nil
+	})
+}
+
+func scanLines(ctx context.Context, r *bufio.Reader, visit func(num, base int, line []byte) error) error {
+	var err error
 	// Even when this page fills, validate the remainder before accepting
 	// matches from this file. No further matches are stored for filled pages.
-	for num := 1; ; num++ {
+	for num, base := 1, 0; ; num++ {
 		var long []byte
 		var line []byte
 		for {
@@ -391,6 +430,7 @@ func (e *Engine) scan(ctx context.Context, name string, r *bufio.Reader, queries
 		if len(long) > 0 {
 			line = append(long, line...)
 		}
+		n := len(line)
 		if len(line) > 0 && line[len(line)-1] == '\n' {
 			line = bytes.TrimSuffix(line[:len(line)-1], []byte{'\r'})
 		}
@@ -400,21 +440,10 @@ func (e *Engine) scan(ctx context.Context, name string, r *bufio.Reader, queries
 		if !utf8.Valid(line) {
 			return errEncoding
 		}
-		for _, q := range queries {
-			if q.done {
-				continue
-			}
-			if q.job.Before+q.job.AfterLines > 0 {
-				q.contextLine(name, num, line, &ring)
-				continue
-			}
-			if q.matches(line) {
-				q.add(name, num, line)
-			}
+		if err := visit(num, base, line); err != nil {
+			return err
 		}
-		if ring.size > 0 {
-			ring.push(num, line)
-		}
+		base += n
 		if err == io.EOF {
 			break
 		}

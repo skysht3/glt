@@ -25,10 +25,12 @@ import (
 
 const help = `glt [options] command [flags] [arguments]
 
+  help [topic]   Start here. Use --json help for a topic index.
   read [--from N] [--to N] [--offset N] FILE   UTF-8, inclusive line range
   files [filters] [PATH]                         recursive regular files
-  search [filters] [--before N --after N] [-i] [--regex] [--count] PATTERN [PATH]
-  search [filters] -e TERM -e TERM [PATH]        OR, one hit per line
+  search [filters] [--before N --after N | --chars N] [--field POINTER] [-i] [--regex] [--count] PATTERN [PATH]
+  search [filters] [--all] -e TERM -e TERM [PATH]
+  search [--all] --sections [--chars N] -e TERM FILE
   data [--offset N] [--stdin] [--format FORMAT] [--get PTR | --size PTR | --pick PTR [--to FORMAT] | --to FORMAT | --hash | --compare FILE] [FILE]
   md [--offset N] [--stdin] [--section SLUG | --blocks | --links | --check] [FILE]
   code [--offset N] [--mermaid] [--depth N] [--edges FILE] [--symbol NAME | --body NAME | --refs NAME | --calls NAME | --route A,B | --imports] [PATH]
@@ -56,6 +58,7 @@ Only results with next_offset can be resumed with --offset.
 `
 
 type options struct {
+	topic           string
 	codeCache       bool
 	policy          core.Policy
 	root            string
@@ -112,7 +115,14 @@ func parse(args []string, o *options, in io.Reader) (string, []core.Job, error) 
 	if err := top.Parse(args); err != nil {
 		return "", nil, err
 	}
-	if top.NArg() == 0 || top.Arg(0) == "help" {
+	if top.Arg(0) == "help" {
+		if top.NArg() > 2 {
+			return "", nil, errors.New("usage: glt help [topic]")
+		}
+		o.topic = top.Arg(1)
+		return "help", nil, nil
+	}
+	if top.NArg() == 0 {
 		return "", nil, flag.ErrHelp
 	}
 	op := top.Arg(0)
@@ -142,11 +152,23 @@ func parse(args []string, o *options, in io.Reader) (string, []core.Job, error) 
 		f.IntVar(&j.Offset, "offset", 0, "resume at offset")
 	}
 	if op == "search" {
+		f.BoolVar(&j.All, "all", false, "require every pattern in the same search unit")
+		f.BoolVar(&j.Sections, "sections", false, "search Markdown heading sections in one file")
 		f.IntVar(&j.Before, "before", 0, "leading context")
 		f.IntVar(&j.AfterLines, "after", 0, "trailing context")
 		f.BoolVar(&j.IgnoreCase, "i", false, "ignore case")
 		f.BoolVar(&j.Regex, "regex", false, "Go regular expression")
 		f.BoolVar(&j.Count, "count", false, "count matching lines")
+		f.Func("chars", "Unicode code points on each side of a match", func(value string) error {
+			n, err := strconv.Atoi(value)
+			j.Chars = &n
+			return err
+		})
+		f.Func("field", "JSON pointer to a string in a structured file or JSONL record", func(value string) error {
+			j.Field = &value
+			return nil
+		})
+		f.StringVar(&j.Format, "format", "", "structured input format override")
 		f.Func("e", "search term", func(s string) error { j.Patterns = append(j.Patterns, s); return nil })
 	}
 	restArgs := top.Args()[1:]
@@ -228,8 +250,11 @@ func parse(args []string, o *options, in io.Reader) (string, []core.Job, error) 
 			if len(rest) == 0 {
 				return "", nil, errors.New("missing pattern")
 			}
-			j.Patterns = rest[:1]
-			rest = rest[1:]
+			if j.All && len(rest) > 1 {
+				j.Patterns, rest = rest[:len(rest)-1], rest[len(rest)-1:]
+			} else {
+				j.Patterns, rest = rest[:1], rest[1:]
+			}
 		}
 		if len(rest) > 1 {
 			return "", nil, errors.New("expected one search root")
@@ -300,6 +325,9 @@ func plain(w, diag io.Writer, r core.Result, name string) error {
 	if r.Truncated {
 		fmt.Fprintf(diag, "truncated: next_offset=%d\n", r.NextOffset)
 	}
+	if r.MatchLimit {
+		fmt.Fprintln(diag, "incomplete: occurrence limit reached in a line or value")
+	}
 	if r.ContextOmitted {
 		fmt.Fprintln(diag, "context omitted: increase max-bytes or use read")
 	}
@@ -334,12 +362,22 @@ func plain(w, diag io.Writer, r core.Result, name string) error {
 						return err
 					}
 				}
+			} else if h.Span != nil && h.Span.Field != nil {
+				where := h.Path
+				if h.Line > 0 {
+					where += ":" + strconv.Itoa(h.Line)
+				}
+				where += ":" + *h.Span.Field
+				_, err = fmt.Fprintf(w, "%s:%s\n", where, h.Text)
+				if h.Clipped {
+					fmt.Fprintf(diag, "clipped: %s (use --json for byte ranges)\n", where)
+				}
 			} else if h.Line == 0 {
 				_, err = fmt.Fprintln(w, h.Path)
 			} else {
 				_, err = fmt.Fprintf(w, "%s:%d:%s\n", h.Path, h.Line, h.Text)
 				if h.Clipped {
-					fmt.Fprintf(diag, "clipped: %s:%d (use read)\n", h.Path, h.Line)
+					fmt.Fprintf(diag, "clipped: %s:%d (use --json for byte ranges)\n", h.Path, h.Line)
 				}
 			}
 			if err != nil {
@@ -360,6 +398,9 @@ func cli(ctx context.Context, args []string, in io.Reader, out, diag io.Writer) 
 	if err != nil {
 		fmt.Fprintln(diag, err)
 		return 2
+	}
+	if op == "help" {
+		return showHelp(o, out, diag)
 	}
 	if op == "version" {
 		fmt.Fprintln(out, version)
@@ -461,7 +502,7 @@ func main() {
 	os.Exit(code)
 }
 
-const version = "1.0.3"
+const version = "1.1.0"
 
 func (a app) session(ctx context.Context, in core.Session) core.Result {
 	if a.timeout > 0 {

@@ -27,7 +27,7 @@ func (h *history) push(n int, line []byte) {
 
 // A context page counts matches, not windows. A file is still provisional
 // until scan validates its last byte, including after the page fills.
-func (t *task) contextLine(name string, n int, line []byte, h *history) {
+func (t *task) contextLine(name string, n, base int, line []byte, h *history) {
 	hit := t.matches(line)
 	if hit && t.seen < t.job.Offset {
 		t.seen++
@@ -97,7 +97,7 @@ func (t *task) contextLine(name string, n int, line []byte, h *history) {
 		}
 		// Fall back to an ordinary (possibly clipped) match so a page advances.
 		t.r.ContextOmitted = true
-		t.add(name, n, line)
+		t.add(name, n, base, line)
 		return
 	}
 	if !join {

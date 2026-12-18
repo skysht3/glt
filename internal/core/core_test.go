@@ -187,7 +187,7 @@ func TestOutsideSymlinks(t *testing.T) {
 
 func TestLongMatch(t *testing.T) {
 	e := fixture(t, map[string]string{"file": strings.Repeat("日", 40000) + "x\nx\n", "huge": strings.Repeat("x", 1<<20+1)}, 512)
-	j := Job{Op: "search", Path: "file", Patterns: []string{"x"}}
+	j := Job{Op: "search", Path: "file", Patterns: []string{"x"}, Limit: 1}
 	r := run(t, e, j)[0]
 	if len(r.Items) != 1 || !r.Items[0].Clipped || !utf8.ValidString(r.Items[0].Text) || r.NextOffset != 1 {
 		t.Fatal(r)

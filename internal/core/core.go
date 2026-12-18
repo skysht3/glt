@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"unicode/utf8"
 )
 
 const (
@@ -24,8 +25,17 @@ const (
 
 type Job struct {
 	dirOnly  bool
+	hits     []Item
 	relay    bool // set only by the scheduler for hidden input_from sources
 	OmitText bool `json:"omit_text,omitempty" jsonschema:"Omit successful text from final response after use by dependencies"`
+
+	OmitItems bool    `json:"omit_items,omitempty" jsonschema:"Omit a complete search result's items after a batch read consumes them"`
+	HitsFrom  string  `json:"hits_from,omitempty" jsonschema:"Batch read of the line ranges from a text search job id"`
+	All       bool    `json:"all,omitempty" jsonschema:"Require every pattern in the same line, selected string, or section"`
+	Sections  bool    `json:"sections,omitempty" jsonschema:"Search each heading and its body up to the next Markdown heading in one file"`
+	Chars     *int    `json:"chars,omitempty" jsonschema:"Search excerpt radius in Unicode code points; 0 shows just matches"`
+	Field     *string `json:"field,omitempty" jsonschema:"JSON pointer to a string in one structured file or each JSONL record"`
+	Format    string  `json:"format,omitempty" jsonschema:"Override structured search format"`
 
 	ID        string   `json:"id,omitempty"`
 	After     []string `json:"after,omitempty" jsonschema:"Require successful predecessors by id"`
@@ -43,7 +53,7 @@ type Job struct {
 	To         int      `json:"to,omitempty" jsonschema:"Last line for read (inclusive)"`
 	Before     int      `json:"before,omitempty"`
 	AfterLines int      `json:"after_lines,omitempty"`
-	Patterns   []string `json:"patterns,omitempty" jsonschema:"Search terms combined with OR; one result per line"`
+	Patterns   []string `json:"patterns,omitempty" jsonschema:"Search terms combined with OR unless all is enabled"`
 	Regex      bool     `json:"regex,omitempty"`
 	IgnoreCase bool     `json:"ignore_case,omitempty"`
 	Count      bool     `json:"count,omitempty" jsonschema:"Only count matching lines"`
@@ -60,6 +70,7 @@ type Issue struct {
 
 type Item struct {
 	Path    string   `json:"path"`
+	Span    *Span    `json:"span,omitempty"`
 	Line    int      `json:"line,omitempty"`
 	Text    string   `json:"text,omitempty"`
 	Lines   []string `json:"lines,omitempty"`
@@ -80,8 +91,9 @@ type Metadata struct {
 }
 
 type Result struct {
-	Warning string `json:"warning,omitempty"`
-	Omitted int    `json:"omitted_bytes,omitempty"`
+	ItemsOmitted int    `json:"items_omitted,omitempty"`
+	Warning      string `json:"warning,omitempty"`
+	Omitted      int    `json:"omitted_bytes,omitempty"`
 
 	Stderr     string   `json:"stderr,omitempty"`
 	ExitCode   *int     `json:"exit_code,omitempty"`
@@ -109,6 +121,7 @@ type Result struct {
 	Skipped        int       `json:"skipped,omitempty"`
 	Issues         []Issue   `json:"issues,omitempty"`
 	ContextOmitted bool      `json:"context_omitted,omitempty"`
+	MatchLimit     bool      `json:"match_limit,omitempty"`
 	SkippedBinary  int       `json:"skipped_binary,omitempty"`
 	Truncated      bool      `json:"truncated,omitempty"`
 	NextOffset     int       `json:"next_offset,omitempty"`
@@ -194,9 +207,35 @@ func (j *Job) validate() string {
 	if j.Events != "" && (j.Op != "exec" || j.Events != "go-test" || j.Compact) {
 		return "events requires exec and go-test without compact"
 	}
+	if j.Chars != nil && (j.Op != "search" || j.Count || *j.Chars < 0 || *j.Chars > 4096) {
+		return "chars requires search without count and a radius of 0..4096"
+	}
+	if j.All && j.Op != "search" {
+		return "all requires search"
+	}
+	if j.Sections && (j.Op != "search" || j.Path == "" || j.Field != nil || j.Glob != "" || j.Hidden) {
+		return "sections requires one Markdown file"
+	}
+	if j.Format != "" && j.Field == nil {
+		return "format requires field"
+	}
+	if j.Field != nil {
+		if _, err := pointer(*j.Field); err != nil || j.Op != "search" || j.Path == "" || j.Glob != "" || j.Hidden {
+			return "field requires a JSON pointer and one structured file"
+		}
+		if j.Format == "" {
+			j.Format = formatOf(j.Path)
+		}
+		if !in("json jsonl yaml toml", j.Format) {
+			return "expected format json, jsonl, yaml or toml"
+		}
+	}
+	if j.HitsFrom != "" && j.Op == "read" && j.hits != nil {
+		return ""
+	}
 	if j.Before != 0 || j.AfterLines != 0 {
-		if j.Op != "search" || j.Count || j.Before < 0 || j.AfterLines < 0 || j.Before > 256 || j.AfterLines > 256 {
-			return "search context requires 0..256 lines and no count"
+		if j.Op != "search" || j.Count || j.Chars != nil || j.Field != nil || j.All || j.Sections || j.Before < 0 || j.AfterLines < 0 || j.Before > 256 || j.AfterLines > 256 {
+			return "line context requires ordinary text search with 0..256 lines; use hits_from for all"
 		}
 	}
 	if IsAnalysis(j.Op) || j.Op == "exec" || IsTool(j.Op) || IsChange(j.Op) {
@@ -232,7 +271,7 @@ func (j *Job) validate() string {
 	if err != nil {
 		return "expected a root-relative path without .."
 	}
-	if j.dirOnly && !listing && j.Op != "stat" {
+	if j.dirOnly && (!listing && j.Op != "stat" || j.Field != nil || j.Sections) {
 		return errDir.Error()
 	}
 	if len(j.Glob) > 4096 {
@@ -261,8 +300,8 @@ func (j *Job) validate() string {
 			return "count cannot be paged"
 		}
 		for _, p := range j.Patterns {
-			if len(p) == 0 || len(p) > 4096 {
-				return "each pattern must be 1..4096 bytes"
+			if len(p) == 0 || len(p) > 4096 || !utf8.ValidString(p) {
+				return "each pattern must be 1..4096 bytes of UTF-8"
 			}
 		}
 	}
@@ -325,6 +364,11 @@ func (e *Engine) wave(ctx context.Context, jobs []Job, per int) []Result {
 				k = key{op: "walk", name: j.Path, glob: j.Glob, hidden: j.Hidden}
 				if j.Op == "search" {
 					problem = t.compile()
+					if j.Field != nil {
+						k = key{op: "fields", name: j.Path, glob: j.Format}
+					} else if j.Sections {
+						k = key{op: "sections", name: j.Path}
+					}
 				}
 			case "wc", "sha256sum", "md5sum", "sha1sum", "sha384sum", "sha512sum":
 				k.op = "stream"
@@ -356,12 +400,20 @@ func (e *Engine) wave(ctx context.Context, jobs []Job, per int) []Result {
 						err = e.analyze(ctx, group)
 					case "walk":
 						err = e.walk(ctx, group)
+					case "fields":
+						err = e.searchFields(ctx, group)
+					case "sections":
+						err = e.searchSections(ctx, group)
 					case "stream":
 						err = e.stream(ctx, group)
 					case "stat":
 						err = e.stat(group[0])
 					case "read":
-						err = e.read(ctx, group[0])
+						if group[0].job.HitsFrom != "" {
+							err = e.readHits(ctx, group[0])
+						} else {
+							err = e.read(ctx, group[0])
+						}
 					case "exec":
 						err = e.exec(ctx, group[0])
 					default:
