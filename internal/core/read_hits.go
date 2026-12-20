@@ -41,7 +41,7 @@ func (e *Engine) readHits(ctx context.Context, t *task) error {
 			}
 		} else {
 			add(item.Line)
-			if item.Span != nil && dst.spans[item.Line] == nil {
+			if item.Excerpt != nil && item.Span != nil && dst.spans[item.Line] == nil {
 				dst.spans[item.Line] = item.Span
 			}
 		}

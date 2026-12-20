@@ -35,7 +35,7 @@ func TestSearchIssuesAndPaging(t *testing.T) {
 	if !r[1].Incomplete || r[1].Count == nil || *r[1].Count != 4 || r[1].Skipped != 6 || r[1].SkippedBinary != 1 {
 		t.Fatal(r[1])
 	}
-	want := []Issue{{"b", "invalid_utf8"}, {"c", "binary"}, {"d", "line_too_long"}, {"e", "denied"}, {"g", "invalid_utf8"}, {"sub", "denied"}}
+	want := []Issue{{Path: "b", Reason: "invalid_utf8"}, {Path: "c", Reason: "binary"}, {Path: "d", Reason: "line_too_long"}, {Path: "e", Reason: "denied"}, {Path: "g", Reason: "invalid_utf8"}, {Path: "sub", Reason: "denied"}}
 	for i, w := range want {
 		if r[1].Issues[i] != w {
 			t.Fatal(r[1])

@@ -43,6 +43,10 @@ all  Full CLI syntax and aliases. See docs/commands.md for the CLI to MCP map.`}
 glt --json search --all --field /message retry timeout events.jsonl
 glt --json search --all --sections retry timeout notes.md
 glt md --section decisions notes.md
+glt --json search --all --split --chars 12 adopted revoked notes.txt
+glt --json search --all --field /message/content --each /text --skip-invalid retry timeout events.jsonl
+split groups nearby AND excerpts. Each fragment has half-open UTF-8 text_bytes and matches, relative to the decoded field when field is present, otherwise the file. gap_before counts omitted bytes within that source.
+each selects an array child with a JSON Pointer (empty for strings). Only the first match per pattern is shown. Check the full record for later corrections. skip_invalid reports skipped JSONL syntax errors as incomplete even with zero hits.
 For glt_search use patterns and all=true for AND. Choose field (JSON Pointer in one JSON, JSONL, YAML or TOML file) or sections (one Markdown file). Each heading starts a unit. Pass span.section to glt_md via args ["--section",slug,path].
 Use before and after_lines for ordinary lines. For chars or line AND, see help batch. For byte ranges see help limits.`},
 	{"analyze", "T2", "Inspect data, code and changes", `glt data --pick /users --to jsonl response.json

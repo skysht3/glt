@@ -89,6 +89,10 @@ func TestMCP(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	root := sample(t)
+	if err := os.WriteFile(filepath.Join(root, "arr.jsonl"), []byte(`{"a":[{"t":"x"},{"t":"y"}]}
+{`), 0600); err != nil {
+		t.Fatal(err)
+	}
 	e, err := core.Open(root, 2, 4096)
 	if err != nil {
 		t.Fatal(err)
@@ -145,6 +149,8 @@ func TestMCP(t *testing.T) {
 		{"files", `{}`, "sample.txt", false},
 		{"search", `{"patterns":["日本"],"glob":"*.txt"}`, `"line":2`, false},
 		{"search", `{"patterns":["missing"]}`, "no_match", false},
+		{"search", `{"patterns":["x","y"],"all":true,"split":true,"field":"/a","each":"/t","skip_invalid":true,"path":"arr.jsonl"}`, `"field":"/a/1/t"`, true},
+		{"search", `{"patterns":["前","後"],"all":true,"split":true,"chars":0,"field":"/x","path":"data.jsonl"}`, `"gap_before":6`, false},
 		{"stat", `{"path":"sample.txt"}`, `"kind":"file"`, false},
 		{"wc", `{"path":"sample.txt"}`, `"words":3`, false},
 		{"sha256sum", `{"path":"sample.txt"}`, `"sha256":`, false},
@@ -261,6 +267,47 @@ func TestCompleteContextCLI(t *testing.T) {
 	var out, diag bytes.Buffer
 	code := cli(t.Context(), []string{"--root", root, "search", "--limit", "1", "--after", "1", "-e", "first", "-e", "last"}, strings.NewReader(""), &out, &diag)
 	if code != 0 || diag.String() != "truncated: next_offset=1\n" || !strings.Contains(out.String(), "2-日本語") {
+		t.Fatal(code, out.String(), diag.String())
+	}
+}
+
+func TestArrayCLIWhileAppending(t *testing.T) {
+	root := sample(t)
+	file := filepath.Join(root, "a.jsonl")
+	body := `{"a":["ab","cd"]}
+{"a":`
+	for _, complete := range []bool{false, true} {
+		if complete {
+			body += `["abcd"]}`
+		}
+		if err := os.WriteFile(file, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+		var out, diag bytes.Buffer
+		code := cli(t.Context(), []string{"--root", root, "search", "--all", "--split", "--field", "/a", "--each", "", "--skip-invalid", "ab", "cd", "a.jsonl"}, strings.NewReader(""), &out, &diag)
+		if !strings.Contains(out.String(), "a.jsonl:1:/a/1:[0,2):cd") {
+			t.Fatal(code, out.String(), diag.String())
+		}
+		if complete {
+			if code != 0 || diag.Len() != 0 || !strings.Contains(out.String(), "a.jsonl:2:/a/0:[0,4):abcd") {
+				t.Fatal(code, out.String(), diag.String())
+			}
+		} else if code != 2 || !strings.Contains(diag.String(), "invalid_json at line 2") {
+			t.Fatal(code, out.String(), diag.String())
+		}
+	}
+}
+
+func TestFragmentDiagnostics(t *testing.T) {
+	root := sample(t)
+	data := `{"a":["none"]}
+{"a":["xxAxxBxx","C","xxD"]}`
+	if err := os.WriteFile(filepath.Join(root, "a.jsonl"), []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var out, diag bytes.Buffer
+	code := cli(t.Context(), []string{"--root", root, "search", "--all", "--field", "/a", "--each", "", "--chars", "0", "A", "B", "C", "D", "a.jsonl"}, strings.NewReader(""), &out, &diag)
+	if code != 0 || strings.Count(diag.String(), "clipped:") != 2 || !strings.Contains(diag.String(), "a.jsonl:2:/a/0 ") || !strings.Contains(diag.String(), "a.jsonl:2:/a/2 ") {
 		t.Fatal(code, out.String(), diag.String())
 	}
 }

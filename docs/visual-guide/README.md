@@ -1,8 +1,8 @@
 # GLT — ビジュアル活用ガイド / Visual use-case guide
 
-GLT v1.1.0で実際に使える操作を、入力・図解・コマンド・実行結果・用途の順に紹介するガイドです。速度や圧縮率だけでは伝わりにくい、データの変換・照合、文書の構造、コードの関連性、実行結果の整理を取り上げています。
+GLTの操作を、入力・図解・コマンド・実行結果・用途の順に紹介するガイドです。速度や圧縮率だけでは伝わりにくい、データの変換・照合、文書の構造、コードの関連性、実行結果の整理を取り上げています。
 
-A visual, example-driven guide to GLT v1.1.0: inputs, diagrams, commands, actual output and practical applications.
+A visual, example-driven guide to GLT: inputs, diagrams, commands, actual output and practical applications.
 
 | 言語 / Language | Web | HTML | 図 / Figures |
 |---|---|---|---|
@@ -24,3 +24,5 @@ For offline viewing, keep the HTML files and the `images/` directory in the same
 実行例はWindows amd64のGLT v1.1.0で検証済みです。図は読みやすいように入力・出力を抜粋しており、詳細欄では実際の出力を確認できます。
 
 The examples were run using GLT v1.1.0 (Windows amd64). Diagrams illustrate selected parts of the input and output; expand each example to read the actual recorded results.
+
+[v1.2.0の検索](https://skysht3.github.io/glt/visual-guide/#search-1-2) · [Search in v1.2.0](https://skysht3.github.io/glt/visual-guide/index.en.html#search-1-2)

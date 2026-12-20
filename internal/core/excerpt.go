@@ -44,7 +44,7 @@ func (t *task) excerpt(item Item, line []byte, base int, hit [2]int, radius int)
 func (t *task) excerptSpan(item Item, line []byte, base int, hit [2]int, radius int, span Span) bool {
 	lo, hi := runeWindow(line, hit, radius)
 	span.Match, span.Field = [2]int{base + hit[0], base + hit[1]}, t.job.Field
-	item.Span = &span
+	item.Excerpt = &Excerpt{Span: &span}
 	for {
 		item.Clipped = lo > 0 || hi < len(line)
 		item.Text = ""

@@ -153,7 +153,7 @@ func validReadHits(j Job) bool {
 		j.Before >= 0 && j.Before <= 256 && j.AfterLines >= 0 && j.AfterLines <= 256 &&
 		j.Offset == 0 && j.Limit == 0 && j.Glob == "" && !j.Hidden && j.Chars == nil &&
 		j.Field == nil && j.Format == "" && len(j.Patterns) == 0 && !j.Regex &&
-		!j.IgnoreCase && !j.Count && !j.All && !j.Sections && len(j.Args) == 0 && j.Input == "" &&
+		!j.IgnoreCase && !j.Count && !j.All && !j.Split && j.Each == nil && !j.SkipInvalid && !j.Sections && len(j.Args) == 0 && j.Input == "" &&
 		j.InputFrom == "" && j.TimeoutMS == 0 && !j.Compact && j.Events == "" &&
 		!j.OmitItems && !j.OmitText
 }

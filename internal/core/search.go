@@ -167,7 +167,7 @@ func (t *task) skip(name, why string) {
 		if len(name) > 4096 || !utf8.ValidString(name) {
 			name = ""
 		}
-		r.Issues = append(r.Issues, Issue{name, why})
+		r.Issues = append(r.Issues, Issue{Path: name, Reason: why})
 	}
 }
 
@@ -186,9 +186,13 @@ func (t *task) fitIssues() {
 	for i, issue := range r.Issues {
 		b, _ := json.Marshal(issue)
 		if len(b)+1 > space {
-			if i == 0 && space >= len(issue.Reason)+15 {
-				r.Issues[0].Path = ""
-				i++
+			if i == 0 && issue.Path != "" {
+				issue.Path = ""
+				small, _ := json.Marshal(issue)
+				if len(small)+1 <= space {
+					r.Issues[0] = issue
+					i++
+				}
 			}
 			r.Issues = r.Issues[:i]
 			break

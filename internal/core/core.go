@@ -29,13 +29,16 @@ type Job struct {
 	relay    bool // set only by the scheduler for hidden input_from sources
 	OmitText bool `json:"omit_text,omitempty" jsonschema:"Omit successful text from final response after use by dependencies"`
 
-	OmitItems bool    `json:"omit_items,omitempty" jsonschema:"Omit a complete search result's items after a batch read consumes them"`
-	HitsFrom  string  `json:"hits_from,omitempty" jsonschema:"Batch read of the line ranges from a text search job id"`
-	All       bool    `json:"all,omitempty" jsonschema:"Require every pattern in the same line, selected string, or section"`
-	Sections  bool    `json:"sections,omitempty" jsonschema:"Search each heading and its body up to the next Markdown heading in one file"`
-	Chars     *int    `json:"chars,omitempty" jsonschema:"Search excerpt radius in Unicode code points; 0 shows just matches"`
-	Field     *string `json:"field,omitempty" jsonschema:"JSON pointer to a string in one structured file or each JSONL record"`
-	Format    string  `json:"format,omitempty" jsonschema:"Override structured search format"`
+	OmitItems   bool    `json:"omit_items,omitempty" jsonschema:"Omit a complete search result's items after a batch read consumes them"`
+	HitsFrom    string  `json:"hits_from,omitempty" jsonschema:"Batch read of the line ranges from a text search job id"`
+	All         bool    `json:"all,omitempty" jsonschema:"Require every pattern in the same line, selected string, or section"`
+	Split       bool    `json:"split,omitempty" jsonschema:"Group nearby excerpts for one witness per AND pattern"`
+	Each        *string `json:"each,omitempty" jsonschema:"With all and field, resolve this JSON pointer within each array element"`
+	SkipInvalid bool    `json:"skip_invalid,omitempty" jsonschema:"Report and skip malformed JSON syntax in JSONL field search"`
+	Sections    bool    `json:"sections,omitempty" jsonschema:"Search each heading and its body up to the next Markdown heading in one file"`
+	Chars       *int    `json:"chars,omitempty" jsonschema:"Search excerpt radius in Unicode code points; 0 shows just matches"`
+	Field       *string `json:"field,omitempty" jsonschema:"JSON pointer to a string in one structured file or each JSONL record"`
+	Format      string  `json:"format,omitempty" jsonschema:"Override structured search format"`
 
 	ID        string   `json:"id,omitempty"`
 	After     []string `json:"after,omitempty" jsonschema:"Require successful predecessors by id"`
@@ -64,13 +67,21 @@ type Job struct {
 }
 
 type Issue struct {
+	Line   int    `json:"line,omitempty"`
 	Path   string `json:"path,omitempty"`
 	Reason string `json:"reason"`
 }
 
+// Only excerpt hits need these mutually exclusive representations.
+// Embed them so ordinary lines pay for one pointer and JSON stays flat.
+type Excerpt struct {
+	Span      *Span      `json:"span,omitempty"`
+	Fragments []Fragment `json:"fragments,omitempty"`
+}
+
 type Item struct {
-	Path    string   `json:"path"`
-	Span    *Span    `json:"span,omitempty"`
+	Path string `json:"path"`
+	*Excerpt
 	Line    int      `json:"line,omitempty"`
 	Text    string   `json:"text,omitempty"`
 	Lines   []string `json:"lines,omitempty"`
@@ -213,6 +224,9 @@ func (j *Job) validate() string {
 	if j.All && j.Op != "search" {
 		return "all requires search"
 	}
+	if j.Split && (!j.All || j.Count) {
+		return "split requires all without count"
+	}
 	if j.Sections && (j.Op != "search" || j.Path == "" || j.Field != nil || j.Glob != "" || j.Hidden) {
 		return "sections requires one Markdown file"
 	}
@@ -229,6 +243,18 @@ func (j *Job) validate() string {
 		if !in("json jsonl yaml toml", j.Format) {
 			return "expected format json, jsonl, yaml or toml"
 		}
+	}
+	if j.Each != nil {
+		if _, err := pointer(*j.Each); err != nil || !j.All || j.Field == nil {
+			return "each requires all, field and a relative JSON pointer"
+		}
+		// Reserve six digits for the concrete index under the structured input limits.
+		if _, err := pointer(*j.Field + "/999999" + *j.Each); err != nil {
+			return "expanded element pointer exceeds limits"
+		}
+	}
+	if j.SkipInvalid && (j.Field == nil || j.Format != "jsonl") {
+		return "skip_invalid requires JSONL field search"
 	}
 	if j.HitsFrom != "" && j.Op == "read" && j.hits != nil {
 		return ""

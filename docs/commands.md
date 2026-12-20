@@ -17,7 +17,7 @@ GLTのCLIで利用できるコマンドと、MCPからの呼び出し先を一�
 | コマンド | 処理 | CLI例 | MCP |
 |---|---|---|---|
 | `files` | 通常ファイルを再帰的に列挙 | `glt files --glob '*.go' internal` | `glt_files` |
-| `search` | 固定文字列・正規表現・複数語OR・AND検索、件数、前後文脈、文字抜粋、フィールド・Markdown節指定 | `glt search --before 2 --after 3 'func ' internal` | `glt_search` |
+| `search` | 固定文字列・正規表現・複数語OR・AND検索、件数、前後文脈、文字抜粋、フィールド・Markdown節指定、分割抜粋、配列内AND、JSONLの部分検索 | `glt search --before 2 --after 3 'func ' internal` | `glt_search` |
 | `read` | UTF-8本文または指定行範囲を取得 | `glt read --from 10 --to 20 README.md` | `glt_read` |
 | `stat` | 種別、サイズ、更新時刻 | `glt stat README.md` | `glt_stat` |
 | `wc` | LF数、ASCII空白で区切る語数、バイト数 | `glt wc README.md` | `glt_wc` |

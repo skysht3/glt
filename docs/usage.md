@@ -58,7 +58,7 @@ glt sha256sum go.mod
 |---|---|---|
 | `read` / `glt_read` | `path`、任意で `from` `to` `offset` | UTF-8テキストを取得。行は1始まり、終端を含む。省略または0なら先頭か末尾まで。LFとCRLFを保持 |
 | `files` / `glt_files` | 任意で `path` `glob` `hidden` `offset` `limit` | 通常ファイルを再帰列挙。ディレクトリごとに名前順で探索 |
-| `search` / `glt_search` | filesと同じ引数に加え、必須の `patterns`、任意で `regex` `ignore_case` `count` `before` `after_lines` `chars` `field` `format` `all` `sections` | 一致行、前後行、または一致箇所の文字抜粋を返す |
+| `search` / `glt_search` | filesと同じ引数に加え、必須の `patterns`、任意で `regex` `ignore_case` `count` `before` `after_lines` `chars` `field` `format` `all` `sections` `split` `each` `skip_invalid` | 一致行、前後行、または一致箇所の文字抜粋を返す |
 | `wc` / `glt_wc` | `path` | LF数、ASCII空白で分けた語数、バイト数。末尾に改行のない最終行はLF数に入らない |
 | `stat` / `glt_stat` | `path` | ファイルまたはディレクトリの種別、OSが返すサイズ、更新時刻（UTC） |
 | `sha256sum` / `glt_sha256sum` | `path` | ファイル内容のSHA-256。バイナリも対象 |
@@ -129,7 +129,7 @@ MCPでは `chars`、`field`、`format` を `glt_search` に渡す。`chars` は�
 
 エスケープをデコードした後で照合する。`span.field` がある場合、両バイト範囲はデコード済みの値の先頭が基準。原文を直接seekするための位置としては使えない。JSONLの `line` は1始まりの物理レコード行。文書全体を解析する形式では行番号を返さない。値全体の取得には `data --pick` を使える。JSONLでは `/<レコード行番号−1>/...` を指定する（`data` の入力上限内）。
 
-`chars` 省略時は前後48コードポイント。 `--count` は一致したレコードまたは文書の件数になり、`chars` は併用できない。`before`・`after_lines` は原文行の検索で使う。JSONLは1行ずつ検証し、1レコードの入力上限は1 MiB。JSONは4 MiB、YAML・TOMLは1 MiBまで。壊れたレコードや重複キーを含むファイルについては検出済みの一致も破棄し、失敗と理由を返す。
+`chars` 省略時は前後48コードポイント。 `--count` は一致したレコードまたは文書の件数になり、`chars` は併用できない。`before`・`after_lines` は原文行の検索で使う。JSONLは1行ずつ検証し、1レコードの入力上限は1 MiB。JSONは4 MiB、YAML・TOMLは1 MiBまで。既定では壊れたレコードや重複キーを含むファイルについては検出済みの一致も破棄し、失敗と理由を返す。
 
 ### 同じ行・フィールド・Markdown節に全パターンがあるか調べる
 
@@ -148,13 +148,36 @@ glt --json search --all -e 採用 -e 判断
 
 `--all` または `--sections` では `--chars` を省略すると前後48コードポイントを使う。`--count`、`--limit`、`next_offset` は選択した単位（行・値・節）の件数で数える。行単位AND検索から前後行も取得する場合は、バッチで `hits_from` を使う。
 
+### 離れた一致・配列・破損JSONLを調べる（v1.2.0）
+
+```sh
+glt --json search --all --split --chars 20 --field /text 採用 撤回 records.jsonl
+glt --json search --all --split --chars 8 --sections 採用 撤回 decisions.md
+glt --json search --all --field /message/content --each /text 根拠 上限 parts.jsonl
+glt --json search --skip-invalid --field /text 上限 records.jsonl
+```
+
+MCP の `glt_search` と batch でも `"split":true`、`"each":"/text"`、`"skip_invalid":true` を使える。いずれも省略時は従来どおり。
+
+| 確認したいこと | 使う指定 | 結果の読み方 |
+|---|---|---|
+| 離れた語の周囲だけ読みたい | `--all --split` | `fragments` を確認。正反対の記述が間にないか判断するには、`gap_before` が示す省略区間を原文で読む |
+| 同じレコードの複数の配列要素から根拠を得たい | `--all --field ... --each ...` | 各語の初回一致と具体的なポインターを確認。続く要素に訂正があり得る場合は元のレコードを読む |
+| 壊れた行を飛ばして有効なJSONLを調べたい | `--skip-invalid --field ...` | CLI終了値2でも標準出力に一致があり得る。`incomplete`、`skipped`、`issues[].line` を確認 |
+
+- `--all --split` は最短範囲を選んだ各パターンの一致に前後の文脈を付け、重なるか隣り合う抜粋を統合する。行・値・節ごとに一つの item 内の `fragments` にまとめる。返信予算が小さいと文脈を縮める。全語の根拠が入らない場合はその単位を次ページに送り、先頭の単位でも入らなければ `limit` を返す。`--count` との併用は不可。
+- 各断片の `text_bytes` は抜粋、`matches` は一致ごとの範囲の配列。どちらも UTF-8 バイト、0始まり、終端を含まない。`field` があれば復号した文字列の先頭、なければファイル先頭が基準。節では `section` も返す。`clipped` は値・節・行の一部のみ表示した印。`gap_before` は同じ値・節・行の直前の断片から省いたバイト数。省略区間は前の終端から次の開始まで。間にある訂正は抜粋に出ないことがある。
+- `--all --field /message/content --each /text` は、同一レコード内の配列要素ごとに `/text` を解決し、文字列だけを対象に全語を探す。文字列配列なら `--each ''`。句や正規表現は各文字列の中で照合する。各語の最初の一致だけを配列順に採用し、`--split` 省略時も断片で返す。後続の要素にある撤回まで表示した保証はない。件数、ページングはレコード単位。JSON・YAML・TOML は文書単位。
+- 例えば1行目の `{"message":{"content":[{"text":"🙂\n根拠"},{"text":"上限3回"}]}}` の「根拠」は `/message/content/0/text` の `[5,11)`。復号後の絵文字4バイトと改行1バイトを数える。判断前に `glt read --from 1 --to 1 parts.jsonl` で元レコードを確認する。JSONL全体が有効で入力上限内なら `glt data --get /0/message/content/0/text parts.jsonl` で値も確認できる。
+- `--skip-invalid` は JSONL のフィールド検索専用。途中・末尾を問わず JSON 構文不正の行を飛ばし、原因が書きかけかどうかは推定しない。末尾に改行がなくても有効な行は読む。件数は `skipped`、元の物理行番号は `issues[].line`（先頭8件まで、予算により減る）。一致ゼロでも `incomplete:true`、通常は `status:"incomplete"`、CLI終了値2。出力上限エラーは優先。重複キー、不正UTF-8、入力制限超過などは従来どおり失敗する。追記・修正後は先頭から検索し直す。
+
 ### 不完全な検索結果の読み方
 
 ```json
 {"op":"search","status":"incomplete","incomplete":true,"count":2,"skipped":1,"issues":[{"path":"sub/b","reason":"invalid_utf8"}],"error":"some paths could not be processed"}
 ```
 
-- `incomplete: true` は対象から除外したファイルやディレクトリがあることを示す。上の2件は検査を完了したファイルだけの一致行数である。
+- `incomplete: true` は検索範囲または一致候補の一部を処理できなかったことを示す。原因は `issues` や `match_limit` で確認する。上の2件は検査を完了したファイルだけの一致行数である。
 - `skipped` は今回の走査で除外したパス数。読めなかったディレクトリは1件で、配下の件数は推測しない。`skipped_binary` はこのうちNULを検出した数。
 - `issues` はルート相対パスと理由の例を最大8件返す。返信予算では一致結果を優先するため、例や長いパスを省くことがある。各ページで最初から探索するので、ページ間で除外数を合算しない。
 - 理由は `binary`（NUL）、`invalid_utf8`（UTF-8として不正）、`line_too_long`（改行を含め1行が1 MiB超）、`denied`、`not_found`、`not_regular`、`invalid_path`、`io_error`。文字コードの推定や変換は行わない。

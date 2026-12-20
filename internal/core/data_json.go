@@ -65,25 +65,29 @@ func lookup(v any, ptr string) (any, bool, error) {
 	if err != nil {
 		return nil, false, err
 	}
+	v, ok := lookupParts(v, a)
+	return v, ok, nil
+}
+func lookupParts(v any, a []string) (any, bool) {
 	for _, k := range a {
 		switch x := v.(type) {
 		case map[string]any:
 			var ok bool
 			v, ok = x[k]
 			if !ok {
-				return nil, false, nil
+				return nil, false
 			}
 		case []any:
 			i, err := strconv.Atoi(k)
 			if err != nil || i < 0 || i >= len(x) || strconv.Itoa(i) != k {
-				return nil, false, nil
+				return nil, false
 			}
 			v = x[i]
 		default:
-			return nil, false, nil
+			return nil, false
 		}
 	}
-	return v, true, nil
+	return v, true
 }
 
 // json.Valid checks grammar first. The second pass uses the validated token

@@ -75,7 +75,7 @@ func (g *graph) issue(name, why string) {
 	g.partial = true
 	g.skipped++
 	if len(g.problems) < 8 {
-		g.problems = append(g.problems, Issue{name, why})
+		g.problems = append(g.problems, Issue{Path: name, Reason: why})
 	}
 }
 func (g *graph) add(s symbol) string {

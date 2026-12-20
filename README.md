@@ -4,7 +4,7 @@
 
 English | [日本語](README.ja.md)
 
-**Source version 1.1.0**
+**Source version 1.2.0**
 
 GLT is a lightweight, general-purpose information processing and exploration toolkit written in Go for developers and AI agents alike. Its CLI and MCP server share the same execution engine.
 
@@ -23,7 +23,7 @@ GLT is not intended to replace every specialized tool. Use dedicated tools when 
 
 Run `glt help` for everyday commands, `glt help search` to combine terms in a field or Markdown section, and `glt help limits` for byte ranges and paging. Use `glt --json help` for the topic list or read the MCP resource `glt://help/start`. These levels only organize guidance. Use `glt --help` for the existing command list.
 
-Version 1.1.0 keeps late matches visible, adds character windows and lets a batch read overlapping hits together. [Try the examples](https://skysht3.github.io/glt/visual-guide/index.en.html#late-hit).
+Version 1.2.0 adds separate excerpts for distant matches, AND search across selected strings in a JSONL array, and optional partial results from JSONL with malformed records. When records are skipped, check the result status and the source line numbers before using the matches. [Search examples](https://skysht3.github.io/glt/visual-guide/index.en.html#search-1-2).
 
 ## Command overview
 

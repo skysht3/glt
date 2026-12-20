@@ -32,13 +32,16 @@ func (f Filters) job(op string) core.Job {
 }
 
 type searchInput struct {
-	All      bool    `json:"all,omitempty" jsonschema:"Require all patterns within one line, field or Markdown section"`
-	Sections bool    `json:"sections,omitempty" jsonschema:"Search sections in a single Markdown file"`
-	Chars    *int    `json:"chars,omitempty" jsonschema:"Code points on each side of each nonoverlapping match; 0 shows only matches"`
-	Field    *string `json:"field,omitempty" jsonschema:"JSON pointer to a decoded string in a structured file or each JSONL record"`
-	Format   string  `json:"format,omitempty" jsonschema:"Optional structured format override: json, jsonl, yaml or toml"`
-	Before   int     `json:"before,omitempty"`
-	After    int     `json:"after_lines,omitempty"`
+	All         bool    `json:"all,omitempty" jsonschema:"Require all patterns within one line, field or Markdown section"`
+	Split       bool    `json:"split,omitempty" jsonschema:"Group nearby excerpts for one witness per AND pattern"`
+	Each        *string `json:"each,omitempty" jsonschema:"With all and field, resolve this JSON pointer within each array element"`
+	SkipInvalid bool    `json:"skip_invalid,omitempty" jsonschema:"Report and skip malformed JSON syntax in JSONL field search"`
+	Sections    bool    `json:"sections,omitempty" jsonschema:"Search sections in a single Markdown file"`
+	Chars       *int    `json:"chars,omitempty" jsonschema:"Code points on each side of each nonoverlapping match; 0 shows only matches"`
+	Field       *string `json:"field,omitempty" jsonschema:"JSON pointer to a decoded string in a structured file or each JSONL record"`
+	Format      string  `json:"format,omitempty" jsonschema:"Optional structured format override: json, jsonl, yaml or toml"`
+	Before      int     `json:"before,omitempty"`
+	After       int     `json:"after_lines,omitempty"`
 	Filters
 	Patterns   []string `json:"patterns" jsonschema:"1 to 32 terms, combined with OR unless all is enabled"`
 	Regex      bool     `json:"regex,omitempty" jsonschema:"Use Go regular expressions"`
@@ -99,6 +102,7 @@ func (a app) server() *mcp.Server {
 		j.Before, j.AfterLines = in.Before, in.After
 		j.Chars, j.Field, j.Format = in.Chars, in.Field, in.Format
 		j.All, j.Sections = in.All, in.Sections
+		j.Split, j.Each, j.SkipInvalid = in.Split, in.Each, in.SkipInvalid
 		j.Patterns, j.Regex, j.IgnoreCase, j.Count = in.Patterns, in.Regex, in.IgnoreCase, in.Count
 		return []core.Job{j}
 	})

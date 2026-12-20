@@ -29,7 +29,8 @@ const help = `glt [options] command [flags] [arguments]
   read [--from N] [--to N] [--offset N] FILE   UTF-8, inclusive line range
   files [filters] [PATH]                         recursive regular files
   search [filters] [--before N --after N | --chars N] [--field POINTER] [-i] [--regex] [--count] PATTERN [PATH]
-  search [filters] [--all] -e TERM -e TERM [PATH]
+  search [filters] [--all [--split]] -e TERM -e TERM [PATH]
+  search --field POINTER [--skip-invalid] --all [--each POINTER] [--split] TERM TERM FILE
   search [--all] --sections [--chars N] -e TERM FILE
   data [--offset N] [--stdin] [--format FORMAT] [--get PTR | --size PTR | --pick PTR [--to FORMAT] | --to FORMAT | --hash | --compare FILE] [FILE]
   md [--offset N] [--stdin] [--section SLUG | --blocks | --links | --check] [FILE]
@@ -153,6 +154,9 @@ func parse(args []string, o *options, in io.Reader) (string, []core.Job, error) 
 	}
 	if op == "search" {
 		f.BoolVar(&j.All, "all", false, "require every pattern in the same search unit")
+		f.BoolVar(&j.Split, "split", false, "split distant AND matches into excerpts")
+		f.Func("each", "JSON pointer within each element of the --field array (requires --all)", func(v string) error { j.Each = &v; return nil })
+		f.BoolVar(&j.SkipInvalid, "skip-invalid", false, "report and skip malformed JSONL records in field search")
 		f.BoolVar(&j.Sections, "sections", false, "search Markdown heading sections in one file")
 		f.IntVar(&j.Before, "before", 0, "leading context")
 		f.IntVar(&j.AfterLines, "after", 0, "trailing context")
@@ -315,6 +319,10 @@ func plain(w, diag io.Writer, r core.Result, name string) error {
 	} else if r.Incomplete {
 		fmt.Fprintf(diag, "incomplete: skipped=%d\n", r.Skipped)
 		for _, issue := range r.Issues {
+			if issue.Line > 0 {
+				fmt.Fprintf(diag, "%s at line %d\n", issue.Reason, issue.Line)
+				continue
+			}
 			fmt.Fprintf(diag, "%s: %q\n", issue.Reason, issue.Path)
 		}
 	}
@@ -350,7 +358,30 @@ func plain(w, diag io.Writer, r core.Result, name string) error {
 		_, err = fmt.Fprintf(w, "%s  %s\n", r.SHA256, name)
 	default:
 		for _, h := range r.Items {
-			if len(h.Hits) > 0 {
+			if h.Excerpt != nil && len(h.Fragments) > 0 {
+				lastClipped := ""
+				for _, part := range h.Fragments {
+					where := h.Path
+					if h.Line > 0 {
+						where += ":" + strconv.Itoa(h.Line)
+					}
+					if part.Field != nil {
+						where += ":" + *part.Field
+					}
+					if part.GapBefore > 0 {
+						if _, err = fmt.Fprintf(w, "... [%d bytes omitted]\n", part.GapBefore); err != nil {
+							return err
+						}
+					}
+					if _, err = fmt.Fprintf(w, "%s:[%d,%d):%s\n", where, part.TextBytes[0], part.TextBytes[1], part.Text); err != nil {
+						return err
+					}
+					if part.Clipped && where != lastClipped {
+						fmt.Fprintf(diag, "clipped: %s (use --json for byte ranges)\n", where)
+						lastClipped = where
+					}
+				}
+			} else if len(h.Hits) > 0 {
 				hit := 0
 				for i, line := range h.Lines {
 					mark := "-"
@@ -362,7 +393,7 @@ func plain(w, diag io.Writer, r core.Result, name string) error {
 						return err
 					}
 				}
-			} else if h.Span != nil && h.Span.Field != nil {
+			} else if h.Excerpt != nil && h.Span != nil && h.Span.Field != nil {
 				where := h.Path
 				if h.Line > 0 {
 					where += ":" + strconv.Itoa(h.Line)
@@ -502,7 +533,7 @@ func main() {
 	os.Exit(code)
 }
 
-const version = "1.1.0"
+const version = "1.2.0"
 
 func (a app) session(ctx context.Context, in core.Session) core.Result {
 	if a.timeout > 0 {
