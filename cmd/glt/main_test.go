@@ -133,18 +133,37 @@ func TestMCP(t *testing.T) {
 			t.Fatal(out.String())
 		}
 	}
-	if len(listed.Tools) != 12 {
+	if len(listed.Tools) != 13 {
 		t.Fatalf("tools=%d", len(listed.Tools))
 	}
+	hasCSV := false
 	for _, tool := range listed.Tools {
+		if tool.Name == "glt_csv" {
+			hasCSV = true
+			raw, err := json.Marshal(tool.InputSchema)
+			var schema struct {
+				Properties map[string]any
+				Required   []string
+			}
+			if err != nil || json.Unmarshal(raw, &schema) != nil || len(schema.Properties) != 2 || schema.Properties["args"] == nil || schema.Properties["offset"] == nil || strings.Join(schema.Required, ",") != "args" {
+				t.Fatalf("unexpected CSV input schema %s", raw)
+			}
+		}
 		if tool.Annotations == nil || !tool.Annotations.ReadOnlyHint {
 			t.Fatal(tool.Name)
 		}
 	}
+	if !hasCSV {
+		t.Fatal("missing glt_csv")
+	}
+	writeCSVSample(t, root)
 	for _, tc := range []struct {
 		name, args, contains string
 		failed               bool
 	}{
+		{"csv", `{"args":["compare","--key","ID","a.csv","b.csv"]}`, `review_keys\":1`, false},
+		{"csv", `{"args":["compare","--key","ID","a.csv","../b.csv"]}`, "invalid", true},
+		{"batch", `{"jobs":[{"op":"csv","args":["compare","--key","ID","--lines","a.csv","b.csv"]}]}`, "lines", false},
 		{"read", `{"path":"sample.txt","from":2,"to":2}`, "日本語", false},
 		{"files", `{}`, "sample.txt", false},
 		{"search", `{"patterns":["日本"],"glob":"*.txt"}`, `"line":2`, false},
@@ -204,7 +223,7 @@ func TestMCPCapabilities(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(listed.Tools) != 15 {
+	if len(listed.Tools) != 16 {
 		t.Fatal(len(listed.Tools))
 	}
 	for _, tool := range listed.Tools {
@@ -253,7 +272,7 @@ func TestPartialSearchCLI(t *testing.T) {
 }
 
 func TestAnalysisOffsetHelp(t *testing.T) {
-	for _, op := range []string{"data", "md", "code", "impact"} {
+	for _, op := range []string{"data", "csv", "md", "code", "impact"} {
 		var opts options
 		_, jobs, err := parse([]string{op, "--offset", "7", "file"}, &opts, strings.NewReader(""))
 		if err != nil || len(jobs) != 1 || jobs[0].Offset != 7 || !strings.Contains(help, "\n  "+op+" [--offset N]") {
@@ -309,5 +328,98 @@ func TestFragmentDiagnostics(t *testing.T) {
 	code := cli(t.Context(), []string{"--root", root, "search", "--all", "--field", "/a", "--each", "", "--chars", "0", "A", "B", "C", "D", "a.jsonl"}, strings.NewReader(""), &out, &diag)
 	if code != 0 || strings.Count(diag.String(), "clipped:") != 2 || !strings.Contains(diag.String(), "a.jsonl:2:/a/0 ") || !strings.Contains(diag.String(), "a.jsonl:2:/a/2 ") {
 		t.Fatal(code, out.String(), diag.String())
+	}
+}
+
+func TestSearchRecoveryHints(t *testing.T) {
+	root := t.TempDir()
+	line := "承認" + strings.Repeat("背", 30) + "撤回" + strings.Repeat("景", 30) + "配布"
+	for name, data := range map[string]string{
+		"notes.txt":  "header\n" + line + "\n" + line,
+		"section.md": "# Title\n" + line,
+		"value.json": `{"v":"` + line + `"}`,
+		"log.jsonl":  "{\"v\":\"承認\"}\n{",
+	} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		args, hint string
+		code       int
+	}{
+		{"--all --split --chars 1 承認 配布 notes.txt", "glt read --from 2 --to 2 FILE", 0},
+		{"--all --split --chars 1 --sections 承認 配布 section.md", "glt md --section", 0},
+		{"--all --split --chars 1 --field /v 承認 配布 value.json", "glt data --get", 0},
+		{"--all --split --chars 100 承認 配布 notes.txt", "", 0},
+		{"--skip-invalid --field /v 承認 log.jsonl", "partial results (exit 2)", 2},
+		{"--skip-invalid --field /v absent log.jsonl", "partial results (exit 2)", 2},
+		{"--skip-invalid --field /v absent missing.jsonl", "", 2},
+	} {
+		for _, machine := range []bool{false, true} {
+			opts := []string{"--root", root}
+			if machine {
+				opts = append(opts, "--json")
+			}
+			var out, diag bytes.Buffer
+			code := cli(t.Context(), append(append(opts, "search"), strings.Fields(tc.args)...), nil, &out, &diag)
+			want := 0
+			if tc.hint != "" && !machine {
+				want = 1
+			}
+			got := strings.Count(diag.String(), "gap: ") + strings.Count(diag.String(), "partial results")
+			if code != tc.code || got != want || (want == 1 && !strings.Contains(diag.String(), tc.hint)) || (machine && (!json.Valid(out.Bytes()) || diag.Len() != 0)) || strings.Contains(out.String(), "gap: ") {
+				t.Errorf("%s json=%v exit=%d stdout=%s stderr=%s", tc.args, machine, code, out.String(), diag.String())
+			}
+		}
+	}
+}
+
+func writeCSVSample(t *testing.T, root string) {
+	t.Helper()
+	for name, body := range map[string]string{"a.csv": "ID\n01\n02\n", "b.csv": "ID\n01\n"} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestCSVCLI(t *testing.T) {
+	root := t.TempDir()
+	writeCSVSample(t, root)
+	for _, tc := range []struct {
+		args    string
+		success bool
+	}{
+		{"compare --key ID --lines a.csv b.csv", true},
+		{"compare --key ID --key ID a.csv b.csv", false},
+		{"compare a.csv b.csv", false},
+		{"--stdin compare --key ID a.csv b.csv", false},
+		{"compare --key ID a.csv", false},
+		{"compare --key ID a.csv ../b.csv", false},
+	} {
+		var out, diag bytes.Buffer
+		code := cli(t.Context(), append([]string{"--root", root, "csv"}, strings.Fields(tc.args)...), strings.NewReader(""), &out, &diag)
+		if (code == 0) != tc.success || tc.success && (!json.Valid(out.Bytes()) || !strings.Contains(out.String(), `"lines":[{"left":[3],"right":[]}]`)) {
+			t.Fatal(tc.args, code, out.String(), diag.String())
+		}
+	}
+}
+
+func TestCSVOffsetOrder(t *testing.T) {
+	root := t.TempDir()
+	writeCSVSample(t, root)
+	var full string
+	for i, flags := range []string{"compare", "--offset 5 compare", "compare --offset=5", "compare --offset 5"} {
+		var out, diag bytes.Buffer
+		code := cli(t.Context(), append([]string{"--root", root, "csv"}, strings.Fields(flags+" --key ID a.csv b.csv")...), strings.NewReader(""), &out, &diag)
+		if code != 0 {
+			t.Fatal(diag.String())
+		}
+		if i == 0 {
+			full = out.String()
+		} else if out.String() != full[5:] {
+			t.Fatal(flags, out.String())
+		}
 	}
 }

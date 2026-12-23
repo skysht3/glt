@@ -8,7 +8,7 @@ MCPでは起動時に指定した権限が、その接続の全要求に適用�
 
 | 設定 | 追加される権限 |
 |---|---|
-| 指定なし | ルート内の読み取りとメモリ上の加工。MCPは基本12ツール（`glt_tool` と `glt_batch` を含む）。[コマンド一覧](commands.md)参照 |
+| 指定なし | ルート内の読み取りとメモリ上の加工。MCPは基本13ツール（`glt_tool` と `glt_batch` を含む）。[コマンド一覧](commands.md)参照 |
 | `--write` | 内蔵のファイル変更。MCPに `glt_change` を追加 |
 | `--allow-exec git` | ホストのPATHから起動時に解決したプログラムを任意の引数で実行。MCPに `glt_exec` と `glt_session` を追加 |
 | `--allow-exec name=/absolute/path` | 絶対パスのプログラムを指定名で許可。Windowsでは例として `--allow-exec "git=C:\Program Files\Git\cmd\git.exe"` |

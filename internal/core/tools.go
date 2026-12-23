@@ -26,7 +26,7 @@ func in(list, s string) bool {
 func IsTool(op string) bool   { return in(Tools, op) }
 func IsChange(op string) bool { return in(Changes, op) }
 func acceptsInput(op string) bool {
-	return IsAnalysis(op) || op == "exec" || op == "tee" || in(Filters, op)
+	return (IsAnalysis(op) && op != "csv") || op == "exec" || op == "tee" || in(Filters, op)
 }
 func producesText(op string) bool {
 	return IsAnalysis(op) || op == "exec" || op == "read" || op == "tee" || IsTool(op)

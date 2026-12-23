@@ -4,7 +4,7 @@
 
 English | [日本語](README.ja.md)
 
-**Source version 1.2.0**
+**Source version 1.3.0**
 
 GLT is a lightweight, general-purpose information processing and exploration toolkit written in Go for developers and AI agents alike. Its CLI and MCP server share the same execution engine.
 
@@ -13,6 +13,7 @@ GLT combines file discovery, search, reading, aggregation, structured data extra
 - Cross-platform: Windows and Linux (amd64 and arm64); built-in operations run in a single binary.
 - CLI and stdio MCP, dependency-aware batching, and shared processing results.
 - JSON, JSONL, YAML, and TOML extraction, conversion, and structural comparison; Markdown structure analysis.
+- Compare two CSVs by exact key without printing cell values. `glt csv compare --key ID --lines left.csv right.csv` reports counts and record start lines.
 - Code declarations, reference and call candidates, Git diff impact candidates, and Go test event aggregation.
 - Read-only by default; writes and external commands require explicit permission.
 - No implicit network communication, telemetry, background service, or persistent database.
@@ -33,7 +34,7 @@ GLT includes the following CLI commands. They are built into GLT; `exec` and `se
 |---|---|
 | File discovery and reading | `files`, `search`, `read`, `stat`, `wc`, `du` |
 | Text processing | `head`, `tail`, `nl`, `sort`, `uniq`, `cut`, `tr`, `fold`, `compact`, `outline` |
-| Structured data and analysis | `data`, `md`, `code`, `impact` |
+| Structured data and analysis | `data`, `csv`, `md`, `code`, `impact` |
 | File hashes | `md5sum`, `sha1sum`, `sha256sum`, `sha384sum`, `sha512sum` |
 | Paths and environment | `basename`, `dirname`, `realpath`, `pwd`, `which`, `env`, `printenv`, `hostname`, `whoami` |
 | Basic utilities | `echo`, `printf`, `true`, `false`, `:`, `test`, `[`, `sleep`, `date` |
@@ -43,7 +44,7 @@ GLT includes the following CLI commands. They are built into GLT; `exec` and `se
 
 CLI aliases: `cat` and `slice` → `read`; `rg` and `grep` → `search`; `fd`, `find` and `ls` → `files`. These aliases use GLT's own arguments and semantics, not full compatibility with the original utilities.
 
-The [command reference](docs/commands.md) lists the purpose, example arguments, required permissions and MCP mapping for each command. Run `glt --help` for the built-in CLI help. MCP exposes 12 tools by default, including `glt_tool` for local utilities and `glt_batch` for batching; writes and external execution add up to three more tools when enabled.
+The [command reference](docs/commands.md) lists the purpose, example arguments, required permissions and MCP mapping for each command. Run `glt --help` for the built-in CLI help. MCP exposes 13 tools by default, including `glt_tool` for local utilities and `glt_batch` for batching; writes and external execution add up to three more tools when enabled.
 
 ## Install
 

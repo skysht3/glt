@@ -62,6 +62,7 @@ glt sha256sum go.mod
 | `wc` / `glt_wc` | `path` | LF数、ASCII空白で分けた語数、バイト数。末尾に改行のない最終行はLF数に入らない |
 | `stat` / `glt_stat` | `path` | ファイルまたはディレクトリの種別、OSが返すサイズ、更新時刻（UTC） |
 | `sha256sum` / `glt_sha256sum` | `path` | ファイル内容のSHA-256。バイナリも対象 |
+| `csv` / `glt_csv` | `args`、任意で `offset` | [CSV照合](analysis.md)は `compare --key ID [--lines] LEFT RIGHT`。2ファイル専用 |
 | `data` / `glt_data`、`md` / `glt_md` | `args`、任意で `input` `offset` | [設定と文書](analysis.md)を解析。引数配列の末尾にファイルを置くか本文を渡す |
 | `code` / `glt_code`、`impact` / `glt_impact` | `args`、任意で `offset`、差分は `input` も可 | [コードと変更影響](analysis.md)を解析。対象パスは配列の末尾、既定は `.` |
 | `batch` / `glt_batch` | `jobs` | 操作ごとにCLIの操作名を `op` に指定。1～32件の順序付き配列。依存関係を指定可能。ネストは不可 |
@@ -170,6 +171,34 @@ MCP の `glt_search` と batch でも `"split":true`、`"each":"/text"`、`"skip
 - `--all --field /message/content --each /text` は、同一レコード内の配列要素ごとに `/text` を解決し、文字列だけを対象に全語を探す。文字列配列なら `--each ''`。句や正規表現は各文字列の中で照合する。各語の最初の一致だけを配列順に採用し、`--split` 省略時も断片で返す。後続の要素にある撤回まで表示した保証はない。件数、ページングはレコード単位。JSON・YAML・TOML は文書単位。
 - 例えば1行目の `{"message":{"content":[{"text":"🙂\n根拠"},{"text":"上限3回"}]}}` の「根拠」は `/message/content/0/text` の `[5,11)`。復号後の絵文字4バイトと改行1バイトを数える。判断前に `glt read --from 1 --to 1 parts.jsonl` で元レコードを確認する。JSONL全体が有効で入力上限内なら `glt data --get /0/message/content/0/text parts.jsonl` で値も確認できる。
 - `--skip-invalid` は JSONL のフィールド検索専用。途中・末尾を問わず JSON 構文不正の行を飛ばし、原因が書きかけかどうかは推定しない。末尾に改行がなくても有効な行は読む。件数は `skipped`、元の物理行番号は `issues[].line`（先頭8件まで、予算により減る）。一致ゼロでも `incomplete:true`、通常は `status:"incomplete"`、CLI終了値2。出力上限エラーは優先。重複キー、不正UTF-8、入力制限超過などは従来どおり失敗する。追記・修正後は先頭から検索し直す。
+
+#### 抜粋から判断する前に（v1.3.0）
+
+`notes.md:7` の「公開を承認」と「配布の予定」の間に `bytes omitted` があれば、「訂正：公開を撤回」が隠れているかもしれない。`glt read --from 7 --to 7 notes.md` で同じ行を確認する。JSONLなら同じ方法で元のレコードを読む。複数行にまたがるMarkdownの節は `glt md --section SLUG notes.md` で開く。結果に続きがあれば `--offset` で辿る。
+
+#### 部分結果をシェルで受け取る（v1.3.0）
+
+`--skip-invalid` で一致が返っても、不正行があれば終了値は通常2。ファイルが存在しない場合なども2になる。`glt ... | wc -l` では後段の終了値しか見えない場合がある。次の例では Bash の `set -e` 下でも先に終了値と出力を保存し、jq で検索結果の種類を確認する。
+
+```bash
+(
+rc=0
+result=$(glt --json search --skip-invalid --field /text 公開 logs.jsonl) || rc=$?
+case "$rc" in
+  0|1) printf '%s\n' "$result"; exit "$rc" ;;
+  2) if printf '%s\n' "$result" | jq -e '.status == "incomplete" and .incomplete == true' >/dev/null; then
+       printf '%s\n' "$result" | jq '{items, skipped, issues, truncated, next_offset}'
+       echo '部分結果。省いた行を確認し、修復後に再検索してください' >&2
+     else
+       printf '%s\n' "$result" >&2
+     fi
+     exit 2 ;;
+  *) printf '%s\n' "$result" >&2; exit "$rc" ;;
+esac
+)
+```
+
+一致がゼロでも、不正行があれば全体について「該当なし」とは判断できない。この例では部分結果を表示しても成功扱いにしない。
 
 ### 不完全な検索結果の読み方
 

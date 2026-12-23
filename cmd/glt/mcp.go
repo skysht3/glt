@@ -109,6 +109,9 @@ func (a app) server() *mcp.Server {
 	for op, description := range map[string]string{"wc": "Count LF, ASCII whitespace-delimited words and bytes.", "stat": "Get type, size and modification time.", "sha256sum": "Hash one file with SHA-256."} {
 		register(s, a, op, description, func(in pathInput) []core.Job { return []core.Job{{Op: op, Path: in.Path}} })
 	}
+	register(s, a, "csv", "Compare exact CSV keys. args: compare --key COLUMN [--lines] LEFT RIGHT. Two files only. Counts; --lines adds review record start lines without values. Each offset re-reads both files. Check truncated before parsing text.", func(in csvInput) []core.Job {
+		return []core.Job{{Op: "csv", Args: in.Args, Offset: in.Offset}}
+	})
 	for op, desc := range map[string]string{
 		"data":   "Read JSON/JSONL/YAML/TOML. args: --format F, repeated --get /pointer or --size /pointer, --pick /pointer, --to F, --compare file or --hash, then file (omit for input).",
 		"md":     "Markdown headings. args: --section slug, --links, --check or --blocks, then file.",
@@ -172,6 +175,11 @@ type execInput struct {
 	Input     string   `json:"input,omitempty"`
 	TimeoutMS int      `json:"timeout_ms,omitempty"`
 	Compact   bool     `json:"compact,omitempty"`
+}
+
+type csvInput struct {
+	Args   []string `json:"args"`
+	Offset int      `json:"offset,omitempty"`
 }
 
 type analysisInput struct {

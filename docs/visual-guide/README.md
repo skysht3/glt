@@ -13,16 +13,19 @@ A visual, example-driven guide to GLT: inputs, diagrams, commands, actual output
 
 For offline viewing, keep the HTML files and the `images/` directory in the same layout. No external libraries or server are needed. Each HTML guide includes reproducible sample files (ZIP), commands and recorded outputs. The figures are stored individually as SVGs and 1200×675 PNGs.
 
-## 内容 / Topics
+## 用途別の目次 / Browse by task
 
-- 検索と再取得：長い行、フィールド・節のAND検索、複数ログの一括取得、Windows測定結果 / Search, retrieval and Windows measurements
-- 構造化データ：設定差分、必要な配列の抽出、値・配列サイズの確認、変換時の値保持と拒否、構造ハッシュ、JSONL
-- Markdown：見出し・セクション、ブロック、リンク検証
-- コード：シンボル・関数本体、参照・呼び出し、経路のグラフ、Rustの候補検出、変更影響
-- 実行・バッチ：Goテストイベント、中間結果の受け渡し、同じ入力から複数の検査
+日英とも6分類・25例。各リンクから該当する例に移動できます。
 
-実行例はWindows amd64のGLT v1.1.0で検証済みです。図は読みやすいように入力・出力を抜粋しており、詳細欄では実際の出力を確認できます。
+| 分類 | 日本語 | English |
+|---|---|---|
+| 検索と再取得 | [離れた一致と訂正](index.html#search-1-2)・[配列内のAND検索](index.html#each-hit)・[不正行と部分結果](index.html#skip-invalid) | [Distant matches](index.en.html#search-1-2) · [Array elements](index.en.html#each-hit) · [Skipped records](index.en.html#skip-invalid) |
+| 構造化データ | [設定差分](index.html#compare)・[CSV照合](index.html#csv-1-3) | [Configuration changes](index.en.html#compare) · [CSV comparison](index.en.html#csv-1-3) |
+| 文書の解析 | [Markdownの章](index.html#sections) | [Markdown sections](index.en.html#sections) |
+| コードの探索 | [シンボル](index.html#symbols) | [Symbols](index.en.html#symbols) |
+| 変更とテスト | [変更影響](index.html#impact) | [Change impact](index.en.html#impact) |
+| 処理の組み合わせ | [中間結果の受け渡し](index.html#pipeline) | [Pipelines](index.en.html#pipeline) |
 
-The examples were run using GLT v1.1.0 (Windows amd64). Diagrams illustrate selected parts of the input and output; expand each example to read the actual recorded results.
+検索の追加3例とCSV照合はLinux amd64のv1.3.0候補で、従来の21例はWindows amd64のv1.1.0で実行しました。図は要点を抜粋しています。各例の詳細欄で入力と実際の出力を確認できます。
 
-[v1.2.0の検索](https://skysht3.github.io/glt/visual-guide/#search-1-2) · [Search in v1.2.0](https://skysht3.github.io/glt/visual-guide/index.en.html#search-1-2)
+The three additional search examples and the CSV comparison ran on Linux amd64 with the v1.3.0 candidate. The original 21 examples ran on Windows amd64 with v1.1.0. Expand any example to see its inputs and recorded output.

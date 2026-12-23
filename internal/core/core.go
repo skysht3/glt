@@ -432,6 +432,9 @@ func (e *Engine) wave(ctx context.Context, jobs []Job, per int) []Result {
 						err = e.searchSections(ctx, group)
 					case "stream":
 						err = e.stream(ctx, group)
+					case "csv":
+						s, issue := e.compareCSV(ctx, group[0].job)
+						group[0].deliver(ctx, s, issue)
 					case "stat":
 						err = e.stat(group[0])
 					case "read":

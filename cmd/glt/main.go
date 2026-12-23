@@ -30,8 +30,10 @@ const help = `glt [options] command [flags] [arguments]
   files [filters] [PATH]                         recursive regular files
   search [filters] [--before N --after N | --chars N] [--field POINTER] [-i] [--regex] [--count] PATTERN [PATH]
   search [filters] [--all [--split]] -e TERM -e TERM [PATH]
+  search --field POINTER [--skip-invalid] PATTERN FILE
   search --field POINTER [--skip-invalid] --all [--each POINTER] [--split] TERM TERM FILE
   search [--all] --sections [--chars N] -e TERM FILE
+  csv [--offset N] compare --key COLUMN [--lines] LEFT RIGHT
   data [--offset N] [--stdin] [--format FORMAT] [--get PTR | --size PTR | --pick PTR [--to FORMAT] | --to FORMAT | --hash | --compare FILE] [FILE]
   md [--offset N] [--stdin] [--section SLUG | --blocks | --links | --check] [FILE]
   code [--offset N] [--mermaid] [--depth N] [--edges FILE] [--symbol NAME | --body NAME | --refs NAME | --calls NAME | --route A,B | --imports] [PATH]
@@ -177,9 +179,15 @@ func parse(args []string, o *options, in io.Reader) (string, []core.Job, error) 
 	}
 	restArgs := top.Args()[1:]
 	stdin := false
+	csvCompare := false
 	if core.IsAnalysis(op) || core.IsTool(op) || core.IsChange(op) || op == "exec" {
 		for len(restArgs) > 0 {
-			if restArgs[0] == "--" {
+			if op == "csv" && !csvCompare && restArgs[0] == "compare" {
+				csvCompare = true
+				restArgs = restArgs[1:]
+				continue
+			}
+			if restArgs[0] == "--" && !csvCompare {
 				restArgs = restArgs[1:]
 				break
 			}
@@ -219,6 +227,9 @@ func parse(args []string, o *options, in io.Reader) (string, []core.Job, error) 
 		if op == "tee" && !stdin {
 			return "", nil, errors.New("tee requires --stdin")
 		}
+		if stdin && op == "csv" {
+			return "", nil, errors.New("csv requires two files")
+		}
 		if stdin {
 			data, err := io.ReadAll(io.LimitReader(in, core.MaxInput+1))
 			if err != nil || len(data) > core.MaxInput || !utf8.Valid(data) {
@@ -228,6 +239,9 @@ func parse(args []string, o *options, in io.Reader) (string, []core.Job, error) 
 		}
 		if o.timeout < 0 {
 			return "", nil, errors.New("negative timeout")
+		}
+		if csvCompare {
+			restArgs = append([]string{"compare"}, restArgs...)
 		}
 		j.Args = restArgs
 		return op, []core.Job{j}, nil
@@ -318,6 +332,9 @@ func plain(w, diag io.Writer, r core.Result, name string) error {
 		fmt.Fprintln(diag, "incomplete analysis; check report")
 	} else if r.Incomplete {
 		fmt.Fprintf(diag, "incomplete: skipped=%d\n", r.Skipped)
+		if r.Status == "incomplete" && r.Op == "search" && r.Skipped > 0 {
+			fmt.Fprintln(diag, "partial results (exit 2): check --json status and issues before using matches")
+		}
 		for _, issue := range r.Issues {
 			if issue.Line > 0 {
 				fmt.Fprintf(diag, "%s at line %d\n", issue.Reason, issue.Line)
@@ -357,6 +374,7 @@ func plain(w, diag io.Writer, r core.Result, name string) error {
 	case r.SHA256 != "":
 		_, err = fmt.Fprintf(w, "%s  %s\n", r.SHA256, name)
 	default:
+		hinted := false
 		for _, h := range r.Items {
 			if h.Excerpt != nil && len(h.Fragments) > 0 {
 				lastClipped := ""
@@ -369,6 +387,16 @@ func plain(w, diag io.Writer, r core.Result, name string) error {
 						where += ":" + *part.Field
 					}
 					if part.GapBefore > 0 {
+						if !hinted {
+							if part.Section != "" {
+								fmt.Fprintln(diag, "gap: check the original section (glt md --section SLUG FILE) Replace FILE with the source path.")
+							} else if h.Line > 0 {
+								fmt.Fprintf(diag, "gap: check the original line (glt read --from %d --to %d FILE) Replace FILE with the source path.\n", h.Line, h.Line)
+							} else {
+								fmt.Fprintln(diag, "gap: check the full decoded field (glt data --get POINTER FILE) Replace FILE with the source path.")
+							}
+							hinted = true
+						}
 						if _, err = fmt.Fprintf(w, "... [%d bytes omitted]\n", part.GapBefore); err != nil {
 							return err
 						}
@@ -533,7 +561,7 @@ func main() {
 	os.Exit(code)
 }
 
-const version = "1.2.0"
+const version = "1.3.0"
 
 func (a app) session(ctx context.Context, in core.Session) core.Result {
 	if a.timeout > 0 {

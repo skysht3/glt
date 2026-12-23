@@ -46,6 +46,7 @@ GLTのCLIで利用できるコマンドと、MCPからの呼び出し先を一�
 
 | コマンド | 処理 | CLI例 | MCP |
 |---|---|---|---|
+| `csv` | 2ファイルのキー照合。片側のみ・重複・空キーの件数と任意で開始行番号 | `glt csv compare --key ID --lines left.csv right.csv` | `glt_csv` |
 | `data` | JSON、JSONL、YAML、TOMLの抽出、件数、変換、構造比較、内容ハッシュ | `glt data --get /server/port --size /routes config.yaml` | `glt_data` |
 | `md` | Markdown見出し、節、コードブロック、リンク、アンカー検査 | `glt md --section build-and-try README.md` | `glt_md` |
 | `code` | 宣言、本文、参照、呼び出し、経路、import、Mermaid | `glt code --refs graph.resolve internal/core` | `glt_code` |
@@ -140,10 +141,10 @@ CLIとMCP起動時の `--write` が必要。MCPでは `glt_change` の `op` を�
 
 ## MCP公開ツール一覧
 
-| 既定で公開（12ツール） | 起動時の権限 |
+| 既定で公開（13ツール） | 起動時の権限 |
 |---|---|
 | `glt_read`、`glt_files`、`glt_search`、`glt_wc`、`glt_stat`、`glt_sha256sum` | 読み取り |
-| `glt_data`、`glt_md`、`glt_code`、`glt_impact` | 読み取り・解析 |
+| `glt_data`、`glt_csv`、`glt_md`、`glt_code`、`glt_impact` | 読み取り・解析 |
 | `glt_tool` | 内蔵ユーティリティ。個別の操作が追加権限を必要とする場合がある |
 | `glt_batch` | 起動時に許可された操作のみ |
 | **追加公開（最大3ツール）** | |

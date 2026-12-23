@@ -5,8 +5,8 @@ GLTのCLI、MCP、バッチは同じ解析処理を使う。
 
 ## 入力と結果
 
-`data`、`md`、`code`、`impact` は既定の読み取り権限で使える。
-CLIでは `--json` や `--root` を操作名の前、`--stdin` と `--offset N` を操作名の直後、解析オプションをパスの前に置く。
+`data`、`csv`、`md`、`code`、`impact` は既定の読み取り権限で使える。
+CLIでは `--json` や `--root` を操作名の前、`--stdin`（対応する操作のみ）と `--offset N` を操作名の直後、解析オプションをパスの前に置く。
 パスは許可ルートからの相対指定で、ファイルはUTF-8が対象となる。
 標準入力は最大1 MiB。
 MCPでは操作名に `glt_` を付け、解析オプションとパスを文字列配列 `args`、本文を `input`、再開位置を `offset` に渡す。
@@ -53,6 +53,50 @@ YAML・TOML・JSONLへの変換は再読込して値、型、数値表現を照�
 このため値が近くても表記が変わる変換を拒否することがある。
 JSON形式の解析結果は最大8 MiB、他形式の変換出力は最大4 MiBで、再読込する形式の入力上限も適用する。
 複雑な式や集計は必要に応じて許可した外部jqを使う。
+
+## 2つのCSVを指定列で照合する
+
+申込一覧と受付一覧を `ID` 列で照合し、片側にしかないキー、重複、欠損を確認する。行順による比較や名簿の書き換えは行わない。
+
+```sh
+glt csv compare --key ID applications.csv checkins.csv
+glt csv compare --key ID --lines applications.csv checkins.csv
+```
+
+MCPの `glt_csv` には `{"args":["compare","--key","ID","--lines","applications.csv","checkins.csv"]}` を渡す。バッチでは同じ `args` を `op: "csv"` のジョブに渡す。許可ルート内の2ファイル専用で、標準入力や `input` は使わない。
+
+両ファイルのヘッダーが1行目で、左の申込が `A01, A02, A02`、右の受付が `A01, A03` の場合、集計は次のとおり。`--json`、MCP、バッチではこのJSONが結果の `text` に入る。
+
+```json
+{
+  "matched_keys": 1,
+  "review_keys": 2,
+  "left": {"rows": 3, "only_keys": 1, "duplicate_keys": 1, "missing_rows": 0, "review_rows": 2},
+  "right": {"rows": 2, "only_keys": 1, "duplicate_keys": 0, "missing_rows": 0, "review_rows": 1}
+}
+```
+
+- `matched_keys` は両側にある非空キーの数で、重複のあるキーも含む。`only_keys` はその側だけにあるキーの数、`duplicate_keys` はその側に複数行あるキーの数。
+- `review_keys` は片側のみ、またはどちらかで重複した非空キーの種類数。例の `A02` は左だけにあるうえ左で重複するが、確認対象としては1キーなので、カテゴリの件数を足さない。
+- `rows` はヘッダーを除くデータレコード数、`missing_rows` はキーが空のデータレコード数。`review_rows` は確認対象キーに対応するその側の全レコードと、空キーのレコードを合わせた数。例では左右を合わせて2キー・3データレコードを確認する。
+
+両側の `only_keys` が0でも重複や欠損が残ることがある。たとえば左に `001` が2件、右に1件、さらに両側に空キーが1件ずつあれば、`matched_keys` は1、確認するのは左3行・右2行。確認対象の有無は左右の `review_rows` で判断する。キー以外の列の差は判定しない。
+
+キー値や他のセル値は出力しない。`--lines` を付けた場合だけ、確認位置として `"lines":[{"left":[3,4],"right":[]},{"left":[],"right":[3]}]` を追加する。キーの明細は左から右へ走査した初出順。空キーはキー同士で照合せず、1レコードずつ `"missing":true` の別項目にする。行番号は引用符内で改行するレコードも含め、レコードが始まる物理行を1始まりで示す。
+
+標準のGo `encoding/csv` で読み、先頭のBOMを取り除き、空行は無視する。キーは完全一致で、空文字だけを欠損とする。`001` と `1` は別のキーで、前後の空白を除去しない。指定したヘッダーがない、複数ある、データの列数が揃わない、NULがある、CSVの構文が不正、いずれかの場合は失敗する。上限は各ファイル4 MiB、5万データレコード、カンマ総数20万（引用符内も含む）。引用符内のCRLFはLFに変換して比較する。1列だけのCSVで空キーを表すには空行ではなく `""` を使う。
+
+集計を確定するのは両ファイルを読み切った後。入力不備や上限による失敗は「差異なし」ではない。出力だけがページに収まらない場合は `truncated` と `next_offset` を確認し、同じ未変更の2ファイルと引数で続きを取得する。CLIでは `glt csv compare --offset N --key ID applications.csv checkins.csv`（従来の `glt csv --offset N compare ...` も可）、MCPとバッチでは `args` とは別に `offset` を指定する。各ページの `text` を連結してからJSONを読む。
+
+ページごとに両ファイルを再読して全件照合する。小さい出力枠で全明細を集めると、ページ数に比例して照合回数が増える。最初は `--lines` を外して件数を調べ、明細が多いときは可能な範囲で `--max-bytes` を増やす。行番号はレコードの開始位置なので、引用符内に改行がある場合は `glt read --from 3 --to 6 applications.csv` のように後続行も読み、必要に応じて範囲を広げる。
+
+照合の終了値0は差異の有無を表さず、出力の完了も保証しない。例えば次の例では、出力が途中なら内側のJSONを解析せず、確認対象がある場合と区別する。
+
+```sh
+glt --json csv compare --key ID applications.csv checkins.csv |
+  jq -e 'if .status != "ok" or .truncated then error("check status and next_offset")
+         else .text | fromjson | (.left.review_rows == 0 and .right.review_rows == 0) end'
+```
 
 ## Markdownの構造とリンク
 

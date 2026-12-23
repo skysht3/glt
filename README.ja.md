@@ -4,7 +4,7 @@
 
 [English](README.md) | 日本語
 
-**ソースバージョン 1.2.0**
+**ソースバージョン 1.3.0**
 
 GLT（ぐるっと）は、開発者とAIエージェントが共通で使える、Go製の軽量な情報処理・探索ツール群です。CLIとMCPから同じ処理基盤を利用できます。
 
@@ -13,6 +13,7 @@ GLT（ぐるっと）は、開発者とAIエージェントが共通で使える
 - Windows・Linux対応（amd64 / arm64）、内蔵処理は単一バイナリで動作
 - CLIとstdio MCP、依存関係付きバッチ、処理結果の共有
 - JSON・JSONL・YAML・TOMLの抽出・変換・構造比較、Markdownの構造解析
+- CSV2枚を指定列で完全一致照合。`glt csv compare --key ID --lines left.csv right.csv` でセル値を出さずに件数と確認する行番号を取得
 - コードの宣言、参照・呼び出し候補、Git差分の影響候補、Goテストログの集約
 - 既定は読み取り専用。書き込みと外部実行は明示許可制
 - 暗黙の外部通信、テレメトリ、常駐サービス、永続DBなし
@@ -33,7 +34,7 @@ GLTは既存の専門ツールの完全な代替を目指しません。高度�
 |---|---|
 | ファイル探索・読み取り | `files`, `search`, `read`, `stat`, `wc`, `du` |
 | テキスト加工 | `head`, `tail`, `nl`, `sort`, `uniq`, `cut`, `tr`, `fold`, `compact`, `outline` |
-| データ・文書・コード解析 | `data`, `md`, `code`, `impact` |
+| データ・文書・コード解析 | `data`, `csv`, `md`, `code`, `impact` |
 | ファイルハッシュ | `md5sum`, `sha1sum`, `sha256sum`, `sha384sum`, `sha512sum` |
 | パス・実行環境 | `basename`, `dirname`, `realpath`, `pwd`, `which`, `env`, `printenv`, `hostname`, `whoami` |
 | 基本ユーティリティ | `echo`, `printf`, `true`, `false`, `:`, `test`, `[`, `sleep`, `date` |
@@ -43,7 +44,7 @@ GLTは既存の専門ツールの完全な代替を目指しません。高度�
 
 CLIの別名：`cat`・`slice` → `read`、`rg`・`grep` → `search`、`fd`・`find`・`ls` → `files`。引数と動作はGLTの仕様に従い、既存コマンドとの完全互換ではありません。
 
-各コマンドの用途・引数例・必要な権限・MCPとの対応は[コマンドリファレンス](docs/commands.md)にまとめています。`glt --help` でもCLIのヘルプを確認できます。MCPでは基本12ツールを公開し、内蔵ユーティリティは `glt_tool`、一括処理は `glt_batch` から呼び出せます。書き込み・外部実行の許可に応じて最大3ツールが追加されます。
+各コマンドの用途・引数例・必要な権限・MCPとの対応は[コマンドリファレンス](docs/commands.md)にまとめています。`glt --help` でもCLIのヘルプを確認できます。MCPでは基本13ツールを公開し、内蔵ユーティリティは `glt_tool`、一括処理は `glt_batch` から呼び出せます。書き込み・外部実行の許可に応じて最大3ツールが追加されます。
 
 ## インストール
 

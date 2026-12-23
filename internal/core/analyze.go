@@ -12,7 +12,7 @@ import (
 	"unicode/utf8"
 )
 
-func IsAnalysis(op string) bool { return in("data md code impact", op) }
+func IsAnalysis(op string) bool { return in("data csv md code impact", op) }
 
 type selection struct {
 	key  string
@@ -150,6 +150,9 @@ func (t *task) reject(err error) {
 		t.r.Error = prefix(d.Error(), t.space)
 	} else {
 		*t.r = failure(t.job.Op, err)
+	}
+	if source, ok := err.(*csvSourceError); ok {
+		t.r.Error = prefix(source.side+" CSV: "+t.r.Error, t.space)
 	}
 }
 func (t *task) deliver(ctx context.Context, s string, err error) {
