@@ -6,6 +6,8 @@
 
 **ソースバージョン 1.3.1**
 
+[ダウンロード](https://github.com/skysht3/glt/releases/latest) · [配布成果物の検証（Attestation）](#配布成果物の検証)
+
 GLT（ぐるっと）は、開発者とAIエージェントが共通で使える、Go製の軽量な情報処理・探索ツール群です。CLIとMCPから同じ処理基盤を利用できます。
 
 ファイルの探索、検索、読み取り、集計、構造化データの抽出・変換、文書やコードの解析を組み合わせ、一度の読み込みや走査で複数の処理を行います。AIエージェントに必要な情報だけを返せるように、出力上限、省略情報、原文の位置も扱います。
@@ -48,16 +50,27 @@ CLIの別名：`cat`・`slice` → `read`、`rg`・`grep` → `search`、`fd`・
 
 ## インストール
 
-[Releases](https://github.com/skysht3/glt/releases/latest) からOSとCPUに合うZIPと `SHA256SUMS` を取得します。
+[Releases](https://github.com/skysht3/glt/releases/latest) からOSとCPUに合うZIPを取得します。
 Intel・AMDのx64は `amd64`、ARM64は `arm64` を選びます。ARM64はクロスビルドのみ確認しています。
-展開前にZIPのSHA-256を一覧と照合してください。展開した実行ファイルは直接起動するか、PATHが通った場所に置きます。
 
-- Linux x64では `sha256sum glt-linux-amd64.zip` で照合し、展開後に `./glt version` を実行します。
-- Windows x64のPowerShellでは `Get-FileHash glt-windows-amd64.zip -Algorithm SHA256` で照合し、展開後に `.\glt.exe version` を実行します。
+[配布成果物を検証](#配布成果物の検証)してからZIPを展開してください。展開した実行ファイルは直接起動するか、PATHが通った場所に置きます。
 
-### 展開前に配布元とビルド元を確認する
+- Linux：`./glt version`
+- Windows（PowerShell）：`.\glt.exe version`
 
-v1.3.1以降は、最新版のGitHub CLI（`gh auth login` 済み）で検証できます。例はLinux x64です。使う版とファイル名に置き換えてください。
+## 配布成果物の検証
+
+v1.3.1以降、4種類の配布用ZIPと `SHA256SUMS` はGitHubの署名付き証明（Attestation）の対象になっています。
+
+- **[Immutable Releases（不変リリース）](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)**：公開後のタグと添付ファイルの差し替えを防ぎます。GitHubがタグ・コミット・添付ファイルを関連付けるRelease Attestationを自動生成します。
+- **[Artifact Attestations（成果物の証明）](https://docs.github.com/en/actions/concepts/security/artifact-attestations)**：ダウンロードしたファイルの完全性とビルドの来歴（Build Provenance）を、GLTの公開リポジトリ、リリースタグ、GitHub Actionsのワークフローを指定して検証できます。
+
+Attestationを利用すると、利用者がバージョンごとの期待するSHA-256値を別途保管しなくても、配布成果物を検証できます。ただし、ソースコードに脆弱性や悪意のある処理が含まれていないことまで保証するものではありません。
+
+### GitHub CLIによる検証（推奨）
+
+最新版の [GitHub CLI](https://cli.github.com/) を用意し、必要に応じて `gh auth login` でログインしてください。
+ZIPを取得したディレクトリで、展開する前に以下のコマンドを実行します。例はLinux x64です。利用する版のタグとファイル名に置き換えてください。Windowsでも、対応するZIPの名前を指定すればPowerShellから同じコマンドを利用できます。
 
 ```sh
 gh release verify v1.3.1 -R skysht3/glt
@@ -65,7 +78,20 @@ gh release verify-asset v1.3.1 glt-linux-amd64.zip -R skysht3/glt
 gh attestation verify glt-linux-amd64.zip --repo skysht3/glt --source-ref refs/tags/v1.3.1 --signer-workflow skysht3/glt/.github/workflows/verify.yml
 ```
 
-最初の2行はGitHubのRelease Attestationで、公開時に固定されたタグ・コミットと、そのリリースに添付したファイルを確認します。最後の行はBuild Provenanceで、公開リポジトリの指定タグとビルドWorkflowを確認します。ファイル名を `SHA256SUMS` に替えるとチェックサム一覧も同じ方法で確認できます。検証に失敗した場合は展開・実行を中止してください。過去の版では従来のSHA-256照合を利用できます。
+1. `gh release verify`：リリース自体の署名付き証明を検証します。
+2. `gh release verify-asset`：手元のZIPがそのリリースの添付ファイルと一致することを検証します。
+3. `gh attestation verify`：指定したリポジトリ、タグ、ワークフローに基づきビルドの来歴を検証します。
+
+3つの検証すべてが成功してから展開・実行してください。失敗した場合は展開・実行を中止してください。
+
+### SHA-256による検証
+
+従来のチェックサムによる検証も引き続き利用できます。v1.3.1より前の版はこちらを利用してください。同じリリースの `SHA256SUMS` を取得し、ZIPから計算した値を一覧の該当項目と照合します。
+
+- Linux x64：`sha256sum glt-linux-amd64.zip`
+- Windows x64（PowerShell）：`Get-FileHash glt-windows-amd64.zip -Algorithm SHA256`
+
+v1.3.1以降は、上記のファイルを検証する2つのコマンドでZIPの名前を `SHA256SUMS` に置き換えると、チェックサム一覧自体も検証できます。チェックサムの照合だけを行う場合は、比較に用いる値が信頼できることが前提となります。
 
 脆弱性の非公開報告は [SECURITY.md](SECURITY.md) を参照してください。
 
