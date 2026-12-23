@@ -561,7 +561,7 @@ func main() {
 	os.Exit(code)
 }
 
-const version = "1.3.0"
+const version = "1.3.1"
 
 func (a app) session(ctx context.Context, in core.Session) core.Result {
 	if a.timeout > 0 {

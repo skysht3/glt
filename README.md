@@ -4,7 +4,7 @@
 
 English | [日本語](README.ja.md)
 
-**Source version 1.3.0**
+**Source version 1.3.1**
 
 GLT is a lightweight, general-purpose information processing and exploration toolkit written in Go for developers and AI agents alike. Its CLI and MCP server share the same execution engine.
 
@@ -53,6 +53,18 @@ Compare the ZIP's SHA-256 with its entry before extracting. Place the executable
 
 - Linux x64: `sha256sum glt-linux-amd64.zip`, then extract and run `./glt version`.
 - Windows x64 (PowerShell): `Get-FileHash glt-windows-amd64.zip -Algorithm SHA256`, then extract and run `.\glt.exe version`.
+
+### Verify the release and build before extracting
+
+For v1.3.1 and later, sign in with a current GitHub CLI (`gh auth login`). Replace the tag and Linux x64 file name with your version and download.
+
+```sh
+gh release verify v1.3.1 -R skysht3/glt
+gh release verify-asset v1.3.1 glt-linux-amd64.zip -R skysht3/glt
+gh attestation verify glt-linux-amd64.zip --repo skysht3/glt --source-ref refs/tags/v1.3.1 --signer-workflow skysht3/glt/.github/workflows/verify.yml
+```
+
+The first two commands verify GitHub’s release attestation for the locked tag, commit and attached asset. The third verifies build provenance from the specified tag and workflow in the public repository. Repeat the file checks with `SHA256SUMS` to authenticate the checksum list. Stop before extracting or running files if verification fails. Earlier releases retain the SHA-256 method.
 
 See the [security policy](SECURITY.md) for private reporting.
 

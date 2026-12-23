@@ -4,6 +4,20 @@
 以下ではPATHが通っている場合の名前を `glt` と表記する。
 全コマンドの概要とMCPの対応は[コマンドリファレンス](commands.md)を参照。
 
+## 展開前に配布元とビルド元を確認する
+
+v1.3.1以降は、最新版のGitHub CLI（`gh auth login` 済み）で検証できます。例はLinux x64です。使う版とファイル名に置き換えてください。
+
+```sh
+gh release verify v1.3.1 -R skysht3/glt
+gh release verify-asset v1.3.1 glt-linux-amd64.zip -R skysht3/glt
+gh attestation verify glt-linux-amd64.zip --repo skysht3/glt --source-ref refs/tags/v1.3.1 --signer-workflow skysht3/glt/.github/workflows/verify.yml
+```
+
+最初の2行はGitHubのRelease Attestationで、公開時に固定されたタグ・コミットと、そのリリースに添付したファイルを確認します。最後の行はBuild Provenanceで、公開リポジトリの指定タグとビルドWorkflowを確認します。ファイル名を `SHA256SUMS` に替えるとチェックサム一覧も同じ方法で確認できます。検証に失敗した場合は展開・実行を中止してください。過去の版では従来のSHA-256照合を利用できます。
+
+この検証の対象はReleasesの配布用ZIPと `SHA256SUMS` です。GitHubが作るソースアーカイブや展開後の実行ファイルは対象外です。チェックサムを手元に保存しておく必要はありません。証明は出所と内容の一致を確認するもので、プログラム自体の安全性までは保証しません。
+
 ## 必要な説明を選ぶ
 
 初めは `glt help`、目的が決まったら `glt help search` のように指定する。T1〜T3は説明の深さを示す。どの段階からでも参照でき、権限やツールの有効化には影響しない。

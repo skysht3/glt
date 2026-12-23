@@ -4,7 +4,7 @@
 
 [English](README.md) | 日本語
 
-**ソースバージョン 1.3.0**
+**ソースバージョン 1.3.1**
 
 GLT（ぐるっと）は、開発者とAIエージェントが共通で使える、Go製の軽量な情報処理・探索ツール群です。CLIとMCPから同じ処理基盤を利用できます。
 
@@ -54,6 +54,18 @@ Intel・AMDのx64は `amd64`、ARM64は `arm64` を選びます。ARM64はクロ
 
 - Linux x64では `sha256sum glt-linux-amd64.zip` で照合し、展開後に `./glt version` を実行します。
 - Windows x64のPowerShellでは `Get-FileHash glt-windows-amd64.zip -Algorithm SHA256` で照合し、展開後に `.\glt.exe version` を実行します。
+
+### 展開前に配布元とビルド元を確認する
+
+v1.3.1以降は、最新版のGitHub CLI（`gh auth login` 済み）で検証できます。例はLinux x64です。使う版とファイル名に置き換えてください。
+
+```sh
+gh release verify v1.3.1 -R skysht3/glt
+gh release verify-asset v1.3.1 glt-linux-amd64.zip -R skysht3/glt
+gh attestation verify glt-linux-amd64.zip --repo skysht3/glt --source-ref refs/tags/v1.3.1 --signer-workflow skysht3/glt/.github/workflows/verify.yml
+```
+
+最初の2行はGitHubのRelease Attestationで、公開時に固定されたタグ・コミットと、そのリリースに添付したファイルを確認します。最後の行はBuild Provenanceで、公開リポジトリの指定タグとビルドWorkflowを確認します。ファイル名を `SHA256SUMS` に替えるとチェックサム一覧も同じ方法で確認できます。検証に失敗した場合は展開・実行を中止してください。過去の版では従来のSHA-256照合を利用できます。
 
 脆弱性の非公開報告は [SECURITY.md](SECURITY.md) を参照してください。
 
