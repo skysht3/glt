@@ -6,6 +6,8 @@ English | [日本語](README.ja.md)
 
 **Source version 1.3.1**
 
+[Download](https://github.com/skysht3/glt/releases/latest) · [Release verification (Attestation)](#release-verification)
+
 GLT is a lightweight, general-purpose information processing and exploration toolkit written in Go for developers and AI agents alike. Its CLI and MCP server share the same execution engine.
 
 GLT combines file discovery, search, reading, aggregation, structured data extraction and conversion, and document and code analysis. It shares file reads and traversal across operations to avoid unnecessary work, and returns only the required information with source locations, output limits, and explicit truncation metadata.
@@ -48,15 +50,25 @@ The [command reference](docs/commands.md) lists the purpose, example arguments, 
 
 ## Install
 
-Download the ZIP for your OS and CPU from [Releases](https://github.com/skysht3/glt/releases/latest) together with `SHA256SUMS`. Choose `amd64` for Intel/AMD x64 or `arm64` for ARM64. The ARM64 builds have only been cross-compiled.
-Compare the ZIP's SHA-256 with its entry before extracting. Place the executable in a directory on your PATH or run it directly.
+Download the ZIP for your OS and CPU from [Releases](https://github.com/skysht3/glt/releases/latest). Choose `amd64` for Intel/AMD x64 or `arm64` for ARM64. The ARM64 builds have only been cross-compiled.
 
-- Linux x64: `sha256sum glt-linux-amd64.zip`, then extract and run `./glt version`.
-- Windows x64 (PowerShell): `Get-FileHash glt-windows-amd64.zip -Algorithm SHA256`, then extract and run `.\glt.exe version`.
+[Verify the downloaded ZIP](#release-verification) before extracting it. Place the executable in a directory on your PATH or run it directly.
 
-### Verify the release and build before extracting
+- Linux: `./glt version`
+- Windows (PowerShell): `.\glt.exe version`
 
-For v1.3.1 and later, sign in with a current GitHub CLI (`gh auth login`). Replace the tag and Linux x64 file name with your version and download.
+## Release verification
+
+Starting with v1.3.1, all four portable ZIPs and `SHA256SUMS` are covered by GitHub's signed attestations.
+
+- **[Immutable Releases](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases):** the published tag and attached files cannot be replaced. GitHub automatically creates a Release Attestation linking the tag, commit and assets.
+- **[Artifact Attestations](https://docs.github.com/en/actions/concepts/security/artifact-attestations) (Build Provenance):** verify the integrity and build provenance of the downloaded file against GLT's public repository, release tag and GitHub Actions workflow.
+
+Attestation verification lets you verify a download without independently storing an expected SHA-256 value for each version. It does not establish that the source code is free of vulnerabilities or malicious behavior.
+
+### Verify with GitHub CLI (recommended)
+
+Install or update [GitHub CLI](https://cli.github.com/) and sign in with `gh auth login` if needed. Run the following commands from the directory containing the downloaded ZIP before extracting it. The example uses Linux x64; replace the tag and file name with the ones you downloaded. The same commands work in Windows PowerShell with the corresponding Windows ZIP.
 
 ```sh
 gh release verify v1.3.1 -R skysht3/glt
@@ -64,7 +76,20 @@ gh release verify-asset v1.3.1 glt-linux-amd64.zip -R skysht3/glt
 gh attestation verify glt-linux-amd64.zip --repo skysht3/glt --source-ref refs/tags/v1.3.1 --signer-workflow skysht3/glt/.github/workflows/verify.yml
 ```
 
-The first two commands verify GitHub’s release attestation for the locked tag, commit and attached asset. The third verifies build provenance from the specified tag and workflow in the public repository. Repeat the file checks with `SHA256SUMS` to authenticate the checksum list. Stop before extracting or running files if verification fails. Earlier releases retain the SHA-256 method.
+1. `gh release verify`: verifies the signed release record.
+2. `gh release verify-asset`: checks that your local ZIP matches an asset in that release.
+3. `gh attestation verify`: verifies build provenance for the specified repository, tag and workflow.
+
+Proceed only if all three commands succeed. If verification fails, do not extract or run the file.
+
+### Verify with SHA-256
+
+The conventional checksum method remains available, including for releases before v1.3.1. Download `SHA256SUMS` for the same release and compare the ZIP's calculated hash with its entry.
+
+- Linux x64: `sha256sum glt-linux-amd64.zip`
+- Windows x64 (PowerShell): `Get-FileHash glt-windows-amd64.zip -Algorithm SHA256`
+
+For v1.3.1 and later, you can also verify the checksum list itself by replacing the ZIP file name with `SHA256SUMS` in the two file verification commands above. A checksum comparison alone depends on the authenticity of the expected hash.
 
 See the [security policy](SECURITY.md) for private reporting.
 
