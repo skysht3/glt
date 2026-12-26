@@ -26,6 +26,6 @@ For offline viewing, keep the HTML files and the `images/` directory in the same
 | 変更とテスト | [変更影響](index.html#impact) | [Change impact](index.en.html#impact) |
 | 処理の組み合わせ | [中間結果の受け渡し](index.html#pipeline) | [Pipelines](index.en.html#pipeline) |
 
-検索の追加3例とCSV照合はLinux amd64のv1.3.0候補で、従来の21例はWindows amd64のv1.1.0で実行しました。図は要点を抜粋しています。各例の詳細欄で入力と実際の出力を確認できます。
+Linux amd64で検索の追加3例をv1.3.0候補、CSV照合をv1.3.2候補で、従来の21例はWindows amd64のv1.1.0で実行しました。図は要点を抜粋しています。各例の詳細欄で入力と実際の出力を確認できます。
 
-The three additional search examples and the CSV comparison ran on Linux amd64 with the v1.3.0 candidate. The original 21 examples ran on Windows amd64 with v1.1.0. Expand any example to see its inputs and recorded output.
+On Linux amd64, we tested the three additional search examples with the v1.3.0 candidate and the CSV comparison with the v1.3.2 candidate. The original 21 examples ran on Windows amd64 with v1.1.0. Expand any example to see its inputs and recorded output.

@@ -4,7 +4,7 @@
 
 English | [日本語](README.ja.md)
 
-**Source version 1.3.1**
+**Source version 1.3.2**
 
 [Download](https://github.com/skysht3/glt/releases/latest) · [Release verification (Attestation)](#release-verification)
 

@@ -137,6 +137,20 @@ func (c *csvCounts) add(n, other int, missing bool) {
 	}
 }
 
+// Only inspect the prefix consumed by flag.Parse. A standalone key option
+// takes the next token as its value even when that token is "--".
+func csvTerminated(prefix []string) bool {
+	for i := 0; i < len(prefix); i++ {
+		switch prefix[i] {
+		case "-key", "--key":
+			i++
+		case "--":
+			return true
+		}
+	}
+	return false
+}
+
 func (e *Engine) compareCSV(ctx context.Context, j Job) (string, error) {
 	if len(j.Args) == 0 || j.Args[0] != "compare" || j.Input != "" || j.InputFrom != "" {
 		return "", problem("csv compare requires --key COLUMN and two files")
@@ -152,8 +166,29 @@ func (e *Engine) compareCSV(ctx context.Context, j Job) (string, error) {
 		return nil
 	})
 	lines := fs.Bool("lines", false, "")
-	if fs.Parse(j.Args[1:]) != nil || fs.NArg() != 2 || key == "" {
-		return "", problem("usage: csv compare --key COLUMN [--lines] LEFT RIGHT")
+	const usage = "usage: csv compare --key COLUMN [--lines] LEFT RIGHT"
+	if fs.Parse(j.Args[1:]) != nil || key == "" {
+		return "", problem(usage)
+	}
+	paths := fs.Args()
+	// Accept only the exact trailing spelling after two paths. A flag
+	// already set in the prefix (even --lines=false) must not be overridden.
+	if len(paths) == 3 && paths[2] == "--lines" {
+		prefix := j.Args[1 : len(j.Args)-len(paths)]
+		specified := false
+		fs.Visit(func(f *flag.Flag) {
+			if f.Name == "lines" {
+				specified = true
+			}
+		})
+		if specified || csvTerminated(prefix) {
+			return "", problem(usage)
+		}
+		*lines = true
+		paths = paths[:2]
+	}
+	if len(paths) != 2 {
+		return "", problem(usage)
 	}
 	var idx csvIndex
 	if *lines {
@@ -162,7 +197,7 @@ func (e *Engine) compareCSV(ctx context.Context, j Job) (string, error) {
 		idx.counts = make(map[string][2]int)
 	}
 	for i, side := range []string{"left", "right"} {
-		b, err := e.source(ctx, fs.Arg(i), "", 4<<20)
+		b, err := e.source(ctx, paths[i], "", 4<<20)
 		if err != nil {
 			return "", &csvSourceError{err, side}
 		}

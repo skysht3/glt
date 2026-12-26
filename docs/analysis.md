@@ -63,6 +63,8 @@ glt csv compare --key ID applications.csv checkins.csv
 glt csv compare --key ID --lines applications.csv checkins.csv
 ```
 
+集計後に行番号を調べるには、2つのファイル名の後ろに `--lines` を追加できる。CLI、MCP の `glt_csv`、バッチの `args` で共通。末尾で使える表記は `--lines` のみで、前置の指定（`--lines=false` を含む）とは併用できない。オプション終了記号 `--` を使う場合は、その前に `--lines` を指定する。列名や右側のファイル名が `--` の場合は末尾指定を使える。
+
 MCPの `glt_csv` には `{"args":["compare","--key","ID","--lines","applications.csv","checkins.csv"]}` を渡す。バッチでは同じ `args` を `op: "csv"` のジョブに渡す。許可ルート内の2ファイル専用で、標準入力や `input` は使わない。
 
 両ファイルのヘッダーが1行目で、左の申込が `A01, A02, A02`、右の受付が `A01, A03` の場合、集計は次のとおり。`--json`、MCP、バッチではこのJSONが結果の `text` に入る。

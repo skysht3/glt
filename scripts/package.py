@@ -60,7 +60,7 @@ def package(target, arch):
                 add(z, name, content)
             add(z, "THIRD_PARTY.txt", licenses.encode("utf-8"))
             add(z, "README.md", (
-                "# GLT 1.3.1 — Go Lightweight Tools\n\n"
+                "# GLT 1.3.2 — Go Lightweight Tools\n\n"
                 f"このディレクトリで `./{exe} help` を実行します。\n"
                 "既定では読み取り専用です。\n"
                 "外部実行を許可するとOSの権限でファイル変更や通信が可能になります。\n\n"

@@ -60,7 +60,7 @@ glt code --refs Start .
 glt impact --diff changes.patch .
 data --compare NEW OLD shows changes from OLD to NEW.
 CSV: exact keys, no cell values. Check both review_rows counts for duplicates, missing or one-sided keys. Check truncated before parsing text.
-Use csv compare --offset N --key ID LEFT RIGHT to continue. Each page reads both files again. Start with counts. For multiline records, read beyond the start line.
+Use csv compare --offset N --key ID LEFT RIGHT to continue. Each page reads both files again. Start with counts, then append --lines for positions. For multiline records, read beyond the start line.
 Use glt_data, glt_csv, glt_md, glt_code or glt_impact with args containing the flags and path. Verify static candidates in the source. See docs/analysis.md.`},
 	{"batch", "T2", "Read overlapping hits together", `Pass this JSON to glt batch on stdin or to glt_batch:
 {"jobs":[{"op":"search","id":"s","patterns":["TODO"],"chars":8,"omit_items":true},{"op":"read","hits_from":"s","before":1,"after_lines":1}]}

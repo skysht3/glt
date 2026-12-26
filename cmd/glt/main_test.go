@@ -162,6 +162,9 @@ func TestMCP(t *testing.T) {
 		failed               bool
 	}{
 		{"csv", `{"args":["compare","--key","ID","a.csv","b.csv"]}`, `review_keys\":1`, false},
+		{"csv", `{"args":["compare","--key","ID","a.csv","b.csv","--lines"]}`, "lines", false},
+		{"csv", `{"args":["compare","--key","ID","--lines=false","a.csv","b.csv","--lines"]}`, "invalid", true},
+		{"batch", `{"jobs":[{"op":"csv","args":["compare","--key","ID","a.csv","b.csv","--lines"]}]}`, "lines", false},
 		{"csv", `{"args":["compare","--key","ID","a.csv","../b.csv"]}`, "invalid", true},
 		{"batch", `{"jobs":[{"op":"csv","args":["compare","--key","ID","--lines","a.csv","b.csv"]}]}`, "lines", false},
 		{"read", `{"path":"sample.txt","from":2,"to":2}`, "日本語", false},
@@ -392,6 +395,15 @@ func TestCSVCLI(t *testing.T) {
 		success bool
 	}{
 		{"compare --key ID --lines a.csv b.csv", true},
+		{"compare --key ID a.csv b.csv --lines", true},
+		{"compare --key ID -- a.csv b.csv --lines", false},
+		{"compare --key ID --lines a.csv b.csv --lines", false},
+		{"compare --key ID --lines=false a.csv b.csv --lines", false},
+		{"compare --key ID -lines=true a.csv b.csv --lines", false},
+		{"compare --key ID a.csv b.csv --lines=true", false},
+		{"compare --key ID --lines --lines a.csv b.csv", true},
+		{"compare --key ID a.csv b.csv --typo", false},
+		{"compare --key ID a.csv ../b.csv --lines", false},
 		{"compare --key ID --key ID a.csv b.csv", false},
 		{"compare a.csv b.csv", false},
 		{"--stdin compare --key ID a.csv b.csv", false},
@@ -409,17 +421,19 @@ func TestCSVCLI(t *testing.T) {
 func TestCSVOffsetOrder(t *testing.T) {
 	root := t.TempDir()
 	writeCSVSample(t, root)
-	var full string
-	for i, flags := range []string{"compare", "--offset 5 compare", "compare --offset=5", "compare --offset 5"} {
-		var out, diag bytes.Buffer
-		code := cli(t.Context(), append([]string{"--root", root, "csv"}, strings.Fields(flags+" --key ID a.csv b.csv")...), strings.NewReader(""), &out, &diag)
-		if code != 0 {
-			t.Fatal(diag.String())
-		}
-		if i == 0 {
-			full = out.String()
-		} else if out.String() != full[5:] {
-			t.Fatal(flags, out.String())
+	for _, suffix := range []string{"", " --lines"} {
+		var full string
+		for i, flags := range []string{"compare", "--offset 5 compare", "compare --offset=5", "compare --offset 5"} {
+			var out, diag bytes.Buffer
+			code := cli(t.Context(), append([]string{"--root", root, "csv"}, strings.Fields(flags+" --key ID a.csv b.csv"+suffix)...), strings.NewReader(""), &out, &diag)
+			if code != 0 {
+				t.Fatal(diag.String())
+			}
+			if i == 0 {
+				full = out.String()
+			} else if out.String() != full[5:] {
+				t.Fatal(flags, out.String())
+			}
 		}
 	}
 }

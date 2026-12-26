@@ -49,6 +49,41 @@ func TestCSVCompareCountsAndOptionalLines(t *testing.T) {
 	assertCSVReport(t, r[1].Text, counts+`,"lines":[{"left":[3,4],"right":[]},{"left":[],"right":[3]}]}`)
 }
 
+func TestCSVTrailingLines(t *testing.T) {
+	e := fixture(t, map[string]string{"left": "ID\na\n", "right": "ID\nb\n", "--lines": "ID\na\n"}, 8192)
+	trailing := csvCompareJob("left", "right", false)
+	trailing.Args = append(trailing.Args, "--lines")
+	literal := csvCompareJob("left", "--lines", false)
+	results := run(t, e, csvCompareJob("left", "right", true), trailing, literal)
+	for _, result := range results {
+		if result.Status != "ok" {
+			t.Fatalf("%+v", result)
+		}
+	}
+	if results[0].Text != results[1].Text || strings.Contains(results[2].Text, `"lines":`) ||
+		!strings.Contains(results[2].Text, `"matched_keys":1`) {
+		t.Fatalf("%+v", results)
+	}
+}
+
+func TestCSVTrailingLinesDashes(t *testing.T) {
+	e := fixture(t, map[string]string{"left": "--,ID\na,a\n", "--": "--,ID\nb,b\n", "right": "--,ID\nb,b\n"}, 8192)
+	for _, args := range []string{
+		"--key -- left right --lines",
+		"-key -- left right --lines",
+		"--key=-- left right --lines",
+		"--key ID left -- --lines",
+	} {
+		t.Run(args, func(t *testing.T) {
+			job := Job{Op: "csv", Args: strings.Fields("compare " + args)}
+			r := run(t, e, job)[0]
+			if r.Status != "ok" || !strings.Contains(r.Text, `"lines":[{"left":[2],"right":[]},{"left":[],"right":[2]}]`) {
+				t.Fatalf("%+v", r)
+			}
+		})
+	}
+}
+
 func TestCSVCompareExactKeysAndPhysicalLines(t *testing.T) {
 	e := fixture(t, map[string]string{
 		"left.csv":  "\ufeffID,Note\r\n\r\n0012,\"line one\r\nline two\"\r\n12,first\r\n12,second\r\n",
